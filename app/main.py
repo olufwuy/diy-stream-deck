@@ -36,6 +36,7 @@ from media import MediaController
 
 LOG_PATH = Path(__file__).with_name("streamdeck.log")
 CONFIG_CHECK_MS = 2000
+RUN_NOW_HOLD_MS = 80        # «Выполнить сейчас»: сколько держать клавиши
 
 log = logging.getLogger("main")
 
@@ -96,7 +97,12 @@ def main() -> int:
     # --- интерфейс ---
     window = MainWindow()
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
-    buttons_page = ButtonsPage()
+    def run_button(number: int) -> None:
+        """«Выполнить сейчас» — как короткое нажатие на устройстве."""
+        runner.handle(number, True)
+        QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False))
+
+    buttons_page = ButtonsPage(save_config=store.save, run_button=run_button)
     window.set_page("buttons", buttons_page)
 
     def refresh_status() -> None:
@@ -111,7 +117,6 @@ def main() -> int:
     bridge.device_status.connect(lambda port: refresh_status())
     bridge.config_changed.connect(refresh_config)
     bridge.button_event.connect(buttons_page.on_button_event)
-    buttons_page.open_config_requested.connect(tray.open_config)
 
     def quit_app() -> None:
         window.quitting = True
@@ -138,6 +143,7 @@ def main() -> int:
     config_timer.start(CONFIG_CHECK_MS)
 
     def shutdown() -> None:
+        buttons_page.flush()        # не потерять подпись, набранную за последние полсекунды
         config_timer.stop()
         reader.stop()
         runner.release_all()

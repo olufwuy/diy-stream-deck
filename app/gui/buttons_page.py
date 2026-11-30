@@ -1,27 +1,47 @@
 """Раздел «Кнопки»: вкладки пресетов, превью устройства 2×4 и панель выбранной кнопки.
 
-Шаг 2a — только просмотр: данные берутся из config.json (ConfigStore.raw()), правка — в шаге 2b.
+Шаг 2b — редактирование: подпись, иконка, действие (клавиши / медиа в приложении), цвет подсветки,
+«Выполнить сейчас». Изменения сохраняются в config.json сами (текст — через полсекунды после
+последнего символа или при уходе из поля). Невалидное (например, неизвестная клавиша) не сохраняется —
+поле подсвечивается, кнопка продолжает работать по прежней настройке.
+
+Окно выбора действия и запись комбинации с клавиатуры — этап 3; пока тип действия выбирается меню.
 Макет — docs/design/source/1 · Кнопки — редактор раскладки.pdf, разметка — Main.dc.html.
 """
 
-from typing import Optional
+import copy
+import logging
+from typing import Callable, Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen, QPixmap
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMenu, QMessageBox,
+                               QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
-from config import BUTTON_COUNT
-from gui import theme
-from gui.describe import ButtonView, describe, preset_color, preset_title
+import keys
+from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
+from gui import icons, theme
+from gui.describe import ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe, preset_color, preset_title
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 
+log = logging.getLogger("gui")
+
 INSPECTOR_WIDTH = 360
+TYPING_SAVE_MS = 500          # сохранить текст через столько после последнего символа
+
+# Что подставить, когда кнопке выбирают новый тип действия (поле сразу выделено — можно печатать поверх).
+DEFAULT_KEYS = "f13"
+DEFAULT_MEDIA_APP = "spotify"
+
+ACTION_FIELDS = ("action", "keys", "app", "command")   # поля, которые зависят от типа действия
 
 MODE_NOTES = {
     "event": "Устройство сообщает о нажатии, действие выполняет программа на ПК.",
     "key": "Комбинация записывается в устройство: работает без программы, в играх и окнах администратора.",
 }
+
+CHECK_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
+             f'<path d="m3 8.5 3 3 7-7" fill="none" stroke="{theme.OK}" stroke-width="1.8"/></svg>')
 
 
 def _clear(layout: QLayout) -> None:
@@ -67,14 +87,41 @@ def _centered(widget: QWidget, max_width: int = MAX_WIDTH) -> QHBoxLayout:
     return row
 
 
+def _set_text(edit: QLineEdit, text: str) -> None:
+    """Не трогать поле, если текст тот же, — иначе прыгает курсор, пока человек печатает."""
+    if edit.text() != text:
+        edit.setText(text)
+
+
+def _set_invalid(widget: QWidget, invalid: bool) -> None:
+    if widget.property("invalid") != invalid:
+        widget.setProperty("invalid", invalid)
+        widget.style().unpolish(widget)
+        widget.style().polish(widget)
+
+
+def _menu(parent: QWidget) -> QMenu:
+    menu = QMenu(parent)
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    return menu
+
+
 class Swatch(QWidget):
-    """Кружок цвета подсветки; выбранный — с белой обводкой."""
+    """Кружок цвета подсветки; выбранный — с белой обводкой. Клик по выбранному — снять цвет."""
+
+    clicked = Signal(str)
 
     def __init__(self, color: str):
         super().__init__()
         self.color = color
         self.checked = False
         self.setFixedSize(30, 30)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self.clicked.emit(self.color)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         p = QPainter(self)
@@ -84,51 +131,113 @@ class Swatch(QWidget):
             p.setBrush(Qt.NoBrush)
             p.drawEllipse(QRectF(1, 1, 28, 28))
         p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.color) if self.isEnabled() or self.checked else QColor(self.color).darker(170))
+        p.setBrush(QColor(self.color) if self.isEnabled() else QColor(self.color).darker(170))
         p.drawEllipse(QPointF(15, 15), 11, 11)
         p.end()
 
 
 class Inspector(QWidget):
-    """Правая панель: что делает выбранная кнопка."""
+    """Правая панель выбранной кнопки. Сама данные не меняет — сообщает сигналами, что выбрал человек."""
 
-    open_config_requested = Signal()
+    label_edited = Signal(str)
+    icon_chosen = Signal(str)            # "" — подбирать по действию
+    kind_chosen = Signal(str)            # "key" | "media" | "" (очистить)
+    keys_edited = Signal(str)            # только проверенная строка клавиш
+    app_edited = Signal(str)             # только непустое имя приложения
+    command_chosen = Signal(str)
+    color_chosen = Signal(object)        # "#RRGGBB" или None
+    clear_requested = Signal()
+    run_requested = Signal()
+    typing_finished = Signal()           # ушли из текстового поля — сохранить сразу
 
     def __init__(self):
         super().__init__()
         self.setObjectName("Inspector")
         self.setAttribute(Qt.WA_StyledBackground)
+        self._view = ButtonView(1, assigned=False)
+        self._editable = True
 
+        # --- шапка ---
         self._caption = _label(name="Caption")
-        self._title = _label(name="InspectorTitle")
-        self._title.setWordWrap(True)
+        self._title = _label(name="InspectorTitle", wrap=True)
+        self._clear_button = QPushButton()
+        self._clear_button.setObjectName("IconButton")
+        self._clear_button.setIcon(icons.icon("trash", 16))
+        self._clear_button.setIconSize(QSize(16, 16))
+        self._clear_button.setToolTip("Очистить кнопку")
+        self._clear_button.setCursor(Qt.PointingHandCursor)
+        self._clear_button.clicked.connect(self.clear_requested.emit)
 
+        self._banner = _label(name="Banner", wrap=True)
+        self._banner.hide()
+
+        # --- подпись и иконка ---
         self._label_edit = QLineEdit()
-        self._label_edit.setReadOnly(True)
-        self._label_edit.setPlaceholderText("Без подписи")
+        self._label_edit.setPlaceholderText("Подпись на плитке")
+        self._label_edit.textEdited.connect(self.label_edited.emit)
+        self._label_edit.editingFinished.connect(self.typing_finished.emit)
 
+        self._icon_combo = QComboBox()
+        self._icon_combo.setIconSize(QSize(18, 18))
+        self._icon_combo.addItem("Авто — по действию", "")
+        for name, title in ICON_TITLES.items():
+            self._icon_combo.addItem(QIcon(icons.render_svg(icons.TILE_ICONS[name], 18, theme.TEXT)), title, name)
+        self._icon_combo.activated.connect(lambda i: self.icon_chosen.emit(self._icon_combo.itemData(i)))
+
+        # --- действие ---
         self._chip = _label(name="Chip")
         self._action = _label(name="ActionTitle", wrap=True)
+        self._change = QPushButton("Изменить")
+        self._change.setObjectName("LinkButton")
+        self._change.setCursor(Qt.PointingHandCursor)
+        self._change.clicked.connect(self._show_kind_menu)
         action_card = QFrame()
         action_card.setObjectName("ActionCard")
         card = QHBoxLayout(action_card)
-        card.setContentsMargins(12, 10, 12, 10)
+        card.setContentsMargins(12, 8, 8, 8)
         card.setSpacing(10)
         card.addWidget(self._chip, 0, Qt.AlignVCenter)
         card.addWidget(self._action, 1)
+        card.addWidget(self._change, 0, Qt.AlignVCenter)
 
-        self._keycaps_box = QWidget()
-        self._keycaps = QHBoxLayout(self._keycaps_box)
-        self._keycaps.setContentsMargins(0, 0, 0, 0)
+        # параметры клавиш
+        self._keycaps = QHBoxLayout()
         self._keycaps.setSpacing(6)
+        self._keys_edit = QLineEdit()
+        self._keys_edit.setObjectName("MonoEdit")
+        self._keys_edit.setPlaceholderText("ctrl+shift+m")
+        self._keys_edit.textEdited.connect(self._on_keys_edited)
+        self._keys_edit.editingFinished.connect(self.typing_finished.emit)
+        self._keys_error = _label(name="FieldError", wrap=True)
+        self._keys_panel = QWidget()
+        kp = QVBoxLayout(self._keys_panel)
+        kp.setContentsMargins(0, 0, 0, 0)
+        kp.setSpacing(8)
+        kp.addLayout(self._keycaps)
+        kp.addLayout(self._field("Клавиши", self._keys_edit, self._keys_error, _label(
+            "Через «+»: ctrl, shift, alt, win, a–z, f1–f24, enter, space, esc, volume_mute…",
+            "Note", wrap=True)))
 
-        self._params_box = QFrame()
-        self._params_box.setObjectName("Params")
-        self._params = QVBoxLayout(self._params_box)
-        self._params.setContentsMargins(0, 0, 0, 0)
-        self._params.setSpacing(0)
+        # параметры медиа
+        self._app_edit = QLineEdit()
+        self._app_edit.setPlaceholderText("spotify")
+        self._app_edit.textEdited.connect(self._on_app_edited)
+        self._app_edit.editingFinished.connect(self.typing_finished.emit)
+        self._app_error = _label(name="FieldError", wrap=True)
+        self._command_combo = QComboBox()
+        for command in MEDIA_COMMANDS:
+            self._command_combo.addItem(MEDIA_COMMAND_TITLES.get(command, command), command)
+        self._command_combo.activated.connect(lambda i: self.command_chosen.emit(self._command_combo.itemData(i)))
+        self._media_panel = QWidget()
+        mp = QVBoxLayout(self._media_panel)
+        mp.setContentsMargins(0, 0, 0, 0)
+        mp.setSpacing(18)
+        mp.addLayout(self._field("Приложение", self._app_edit, self._app_error, _label(
+            "Часть имени медиасессии: spotify, chrome, comet… Список запущенных плееров — этап 3.",
+            "Note", wrap=True)))
+        mp.addLayout(self._field("Команда", self._command_combo))
 
-        # Кто выполняет: «Устройство» станет доступно, когда в прошивке появится HID (режим key).
+        # --- кто выполняет: «Устройство» станет доступно, когда в прошивке появится HID (режим key) ---
         segmented = QFrame()
         segmented.setObjectName("Segmented")
         seg = QHBoxLayout(segmented)
@@ -143,40 +252,52 @@ class Inspector(QWidget):
             seg.addWidget(button)
         self._seg_key.setToolTip("Появится, когда прошивка научится сама нажимать клавиши (HID)")
         self._mode_note = _label(name="Note", wrap=True)
+        self._mode_box = self._boxed("Кто выполняет", segmented, self._mode_note)
 
+        # --- подсветка ---
         swatches = QHBoxLayout()
         swatches.setSpacing(4)
         self._swatches = [Swatch(c) for c in theme.LIGHT_COLORS]
         for swatch in self._swatches:
-            swatch.setEnabled(False)
+            swatch.clicked.connect(self._on_swatch)
             swatches.addWidget(swatch)
         swatches.addStretch()
         self._light_note = _label(name="Note", wrap=True)
+        self._light_box = self._boxed("Подсветка", swatches, self._light_note)
 
-        edit_note = _label("Редактирование — следующий шаг (2b). Пока настройки меняются в config.json, "
-                           "окно обновится само.", "Note", wrap=True)
-        open_config = QPushButton("Открыть config.json")
-        open_config.setObjectName("SecondaryButton")
-        open_config.setCursor(Qt.PointingHandCursor)
-        open_config.clicked.connect(self.open_config_requested.emit)
+        self._run = QPushButton("Выполнить сейчас")
+        self._run.setObjectName("SecondaryButton")
+        self._run.setCursor(Qt.PointingHandCursor)
+        self._run.setToolTip("Как нажатие на устройстве. Клавиши уйдут в активное окно — сейчас это окно настройки.")
+        self._run.clicked.connect(self.run_requested.emit)
+
+        # --- раскладка панели ---
+        head_text = QVBoxLayout()
+        head_text.setSpacing(2)
+        head_text.addWidget(self._caption)
+        head_text.addWidget(self._title)
+        head = QHBoxLayout()
+        head.setSpacing(12)
+        head.addLayout(head_text, 1)
+        head.addWidget(self._clear_button, 0, Qt.AlignTop)
+
+        self._label_box = self._boxed("Подпись", self._label_edit)
+        self._icon_box = self._boxed("Иконка", self._icon_combo)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(18)
-        head = QVBoxLayout()
-        head.setSpacing(2)
-        head.addWidget(self._caption)
-        head.addWidget(self._title)
         layout.addLayout(head)
-        layout.addLayout(self._field("Подпись", self._label_edit))
+        layout.addWidget(self._banner)
+        layout.addWidget(self._label_box)
+        layout.addWidget(self._icon_box)
         layout.addLayout(self._field("Действие", action_card))
-        layout.addWidget(self._keycaps_box)
-        layout.addWidget(self._params_box)
-        layout.addLayout(self._field("Кто выполняет", segmented, self._mode_note))
-        layout.addLayout(self._field("Подсветка", swatches, self._light_note))
+        layout.addWidget(self._keys_panel)
+        layout.addWidget(self._media_panel)
+        layout.addWidget(self._mode_box)
+        layout.addWidget(self._light_box)
         layout.addStretch()
-        layout.addWidget(edit_note)
-        layout.addWidget(open_config)
+        layout.addWidget(self._run)
 
     @staticmethod
     def _field(title: str, *items) -> QVBoxLayout:
@@ -190,58 +311,155 @@ class Inspector(QWidget):
                 box.addWidget(item)
         return box
 
+    def minimumSizeHint(self) -> QSize:
+        # QScrollArea берёт высоту из minimumSizeHint, а он не учитывает перенос строк в подсказках —
+        # без этого длинные подписи обрезаются и наезжают друг на друга.
+        layout = self.layout()
+        width = INSPECTOR_WIDTH - 2
+        if layout is not None and layout.hasHeightForWidth():
+            return QSize(width, layout.totalHeightForWidth(width))
+        return super().minimumSizeHint()
+
+    def _boxed(self, title: str, *items) -> QWidget:
+        box = QWidget()
+        layout = self._field(title, *items)
+        layout.setContentsMargins(0, 0, 0, 0)
+        box.setLayout(layout)
+        return box
+
+    # --- показать кнопку ---
+
     def show_button(self, view: ButtonView) -> None:
+        changed_button = view.number != self._view.number
+        self._view = view
+        assigned = view.assigned
+
         self._caption.setText(f"Кнопка {view.number}")
         self._title.setText(view.title)
-        self._label_edit.setText(view.label)
+        self._clear_button.setVisible(assigned)
+
+        _set_text(self._label_edit, view.label)
+        self._icon_combo.setCurrentIndex(max(0, self._icon_combo.findData(view.icon_set)))
+        self._label_box.setVisible(assigned)
+        self._icon_box.setVisible(assigned)
+
         self._chip.setText(view.category or "—")
-        self._chip.setVisible(view.assigned)
-        self._action.setText(view.action)
+        self._chip.setVisible(assigned)
+        self._action.setText(view.action if assigned else "Не назначена")
+        self._change.setText("Изменить" if assigned else "Назначить")
 
-        _clear(self._keycaps)
-        for cap in view.keycaps:
-            self._keycaps.addWidget(_label(cap, "Keycap"))
-        self._keycaps.addStretch()
-        self._keycaps_box.setVisible(bool(view.keycaps))
+        self._keys_panel.setVisible(view.kind == "key")
+        if view.kind == "key":
+            # пока поле с ошибкой, а кнопку не меняли — оставляем то, что человек напечатал
+            if changed_button or not self._keys_edit.property("invalid"):
+                _set_text(self._keys_edit, view.keys)
+                self._show_keys_error(None)
+            self._show_keycaps(view.keycaps)
 
-        _clear(self._params)
-        for i, (name, value) in enumerate(view.params):
-            row = QWidget()
-            row.setObjectName("ParamRowLast" if i == len(view.params) - 1 else "ParamRow")
-            row.setAttribute(Qt.WA_StyledBackground)
-            row.setMinimumHeight(42)
-            line = QHBoxLayout(row)
-            line.setContentsMargins(12, 0, 12, 0)
-            line.addWidget(_label(name, "ParamName"))
-            line.addStretch()
-            value_label = _label(value, "ParamValueMono" if name == "Клавиши" else "ParamValue")
-            value_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-            line.addWidget(value_label)
-            self._params.addWidget(row)
-        self._params_box.setVisible(bool(view.params))
+        self._media_panel.setVisible(view.kind == "media")
+        if view.kind == "media":
+            if changed_button or not self._app_edit.property("invalid"):
+                _set_text(self._app_edit, view.app)
+                self._show_app_error(None)
+            self._command_combo.setCurrentIndex(max(0, self._command_combo.findData(view.command)))
 
         self._seg_key.setChecked(view.mode == "key")
         self._seg_event.setChecked(view.mode != "key")
-        self._mode_note.setText(MODE_NOTES[view.mode] if view.assigned else "Кнопке не назначено действие.")
+        self._mode_note.setText(MODE_NOTES[view.mode])
+        self._mode_box.setVisible(assigned)
 
         for swatch in self._swatches:
             swatch.checked = swatch.color == view.color
             swatch.update()
-        if view.color:
-            self._light_note.setText("Цвет полоски на плитке. Светодиодов на макете v0 нет — "
-                                     "подсветка устройства появится позже.")
-        else:
-            self._light_note.setText("Цвет не задан (поле \"color\" в config.json).")
+        self._light_note.setText(
+            "Цвет полоски на плитке. Клик по выбранному — убрать." if view.color
+            else "Не задан — выберите цвет полоски на плитке.")
+        self._light_box.setVisible(assigned)
+
+        self._run.setEnabled(assigned)
+
+    def set_editable(self, editable: bool, reason: str = "") -> None:
+        """Выключить правку (например, когда в config.json ошибка и сохранять поверх нельзя)."""
+        self._editable = editable
+        self._banner.setText(reason)
+        self._banner.setVisible(not editable and bool(reason))
+        for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
+                       self._command_combo, self._clear_button, *self._swatches):
+            widget.setEnabled(editable)
+
+    def focus_main_field(self) -> None:
+        """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
+        edit = self._keys_edit if self._view.kind == "key" else self._app_edit if self._view.kind == "media" else None
+        if edit:
+            edit.setFocus()
+            edit.selectAll()
+
+    # --- внутреннее ---
+
+    def _show_keycaps(self, caps: list[str]) -> None:
+        _clear(self._keycaps)
+        for cap in caps:
+            self._keycaps.addWidget(_label(cap, "Keycap"))
+        self._keycaps.addStretch()
+
+    def _show_keys_error(self, error: Optional[str]) -> None:
+        _set_invalid(self._keys_edit, error is not None)
+        self._keys_error.setText(error or "")
+        self._keys_error.setVisible(error is not None)
+
+    def _show_app_error(self, error: Optional[str]) -> None:
+        _set_invalid(self._app_edit, error is not None)
+        self._app_error.setText(error or "")
+        self._app_error.setVisible(error is not None)
+
+    def _on_keys_edited(self, text: str) -> None:
+        try:
+            keys.parse_keys(text)
+        except ValueError as exc:
+            self._show_keys_error(str(exc).capitalize())
+            return
+        self._show_keys_error(None)
+        self.keys_edited.emit(text)   # как напечатано: иначе при наборе пробела курсор прыгнет
+
+    def _on_app_edited(self, text: str) -> None:
+        if not text.strip():
+            self._show_app_error("Укажите приложение")
+            return
+        self._show_app_error(None)
+        self.app_edited.emit(text)
+
+    def _on_swatch(self, color: str) -> None:
+        self.color_chosen.emit(None if color == self._view.color else color)
+
+    def _show_kind_menu(self) -> None:
+        menu = _menu(self)
+        section = menu.addAction("Клавиатура")
+        section.setEnabled(False)
+        menu.addAction("Клавиша или комбинация", lambda: self.kind_chosen.emit("key"))
+        section = menu.addAction("Медиа")
+        section.setEnabled(False)
+        menu.addAction("Пауза / треки в приложении", lambda: self.kind_chosen.emit("media"))
+        if self._view.assigned:
+            menu.addSeparator()
+            menu.addAction("Не назначать", lambda: self.kind_chosen.emit(""))
+        menu.exec(self._change.mapToGlobal(self._change.rect().bottomLeft()))
 
 
 class ButtonsPage(QWidget):
-    open_config_requested = Signal()
-
-    def __init__(self):
+    def __init__(self, save_config: Callable[[dict], None], run_button: Callable[[int], None]):
+        """save_config — ConfigStore.save (бросает ConfigError / OSError); run_button(n) — выполнить кнопку."""
         super().__init__()
+        self._save_config = save_config
+        self._run_button = run_button
+        self._data: dict = {}
+        self._active: Optional[str] = None
+        self._error: Optional[str] = None
         self._views: list[ButtonView] = [ButtonView(n, assigned=False) for n in range(1, BUTTON_COUNT + 1)]
         self._selected = 1
-        self._connected = False
+        self._pending = False          # есть изменения, ждущие паузы в наборе
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(self.flush)
 
         # --- шапка ---
         header = QWidget()
@@ -253,16 +471,19 @@ class ButtonsPage(QWidget):
         self._tabs = QHBoxLayout(self._tabs_box)
         self._tabs.setContentsMargins(4, 4, 4, 4)
         self._tabs.setSpacing(4)
-        self._config_icon = QLabel()
-        self._config_status = _label(name="HeaderStatus")
+        self._status_icon = QLabel()
+        self._status_text = _label(name="HeaderStatus")
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
         head.setSpacing(16)
         head.addWidget(_label("Кнопки", "PageTitle"))
         head.addWidget(self._tabs_box)
         head.addStretch()
-        head.addWidget(self._config_icon)
-        head.addWidget(self._config_status)
+        status = QHBoxLayout()
+        status.setSpacing(8)
+        status.addWidget(self._status_icon)
+        status.addWidget(self._status_text)
+        head.addLayout(status)
 
         # --- раскладка ---
         caption = QWidget()
@@ -275,9 +496,7 @@ class ButtonsPage(QWidget):
 
         self.grid = DeviceGrid()
         self.grid.selected.connect(self._select)
-
-        hint = _label("Нажмите плитку, чтобы посмотреть настройку · нажатия на устройстве подсвечивают плитку",
-                      "Hint", wrap=True)
+        hint = _label("Нажмите плитку, чтобы настроить · нажатия на устройстве подсвечивают плитку", "Hint", wrap=True)
 
         section = QVBoxLayout()
         section.setContentsMargins(28, 40, 28, 40)
@@ -290,8 +509,20 @@ class ButtonsPage(QWidget):
         section.addLayout(_centered(hint))
         section.addStretch()
 
+        # --- правая панель ---
         self.inspector = Inspector()
-        self.inspector.open_config_requested.connect(self.open_config_requested.emit)
+        ins = self.inspector
+        ins.label_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("label", text), typing=True))
+        ins.icon_chosen.connect(lambda name: self._edit(lambda b: self._set_optional(b, "icon", name)))
+        ins.color_chosen.connect(lambda color: self._edit(lambda b: self._set_optional(b, "color", color)))
+        ins.keys_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text), typing=True))
+        ins.app_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("app", text), typing=True))
+        ins.command_chosen.connect(lambda cmd: self._edit(lambda b: b.__setitem__("command", cmd)))
+        ins.kind_chosen.connect(self._change_kind)
+        ins.clear_requested.connect(self._confirm_clear)
+        ins.run_requested.connect(lambda: self._run_button(self._selected))
+        ins.typing_finished.connect(self.flush)
+
         # В невысоком окне панель не влезает целиком — прокручиваем, а не сплющиваем.
         inspector_scroll = QScrollArea()
         inspector_scroll.setObjectName("InspectorScroll")
@@ -319,48 +550,33 @@ class ButtonsPage(QWidget):
     # --- данные извне ---
 
     def set_config(self, data: dict, error: Optional[str]) -> None:
-        """data — ConfigStore.raw() (последний удачный конфиг), error — ConfigStore.error."""
+        """data — ConfigStore.raw() (последний удачный конфиг), error — ConfigStore.error.
+        Вызывается и после нашего же сохранения, и когда config.json поменяли руками."""
+        if self._pending and data != self._data:
+            # файл поменяли снаружи, пока мы ждали паузы в наборе: побеждает файл
+            self._pending = False
+            self._save_timer.stop()
+        self._data = data
+        self._error = error
         presets = data.get("presets") if isinstance(data.get("presets"), dict) else {}
-        active = data.get("active_preset") or next(iter(presets), None)
-        buttons = presets.get(active, {}) if active else {}
+        self._active = data.get("active_preset") or next(iter(presets), None)
+        if self._active not in presets:
+            self._active = None
 
-        self._views = [describe(n, buttons.get(str(n))) for n in range(1, BUTTON_COUNT + 1)]
-        self.grid.set_views(self._views)
-        self.inspector.show_button(self._views[self._selected - 1])
+        self._refresh_views()
+        self._rebuild_tabs(presets)
 
-        _clear(self._tabs)
-        for preset_id in presets:
-            tab = QPushButton(preset_title(data, preset_id))
-            tab.setObjectName("Tab")
-            if preset_id == active:
-                tab.setIcon(_dot(preset_color(data, preset_id) or theme.ACCENT))
-                tab.setIconSize(QSize(6, 6))
-                tab.setProperty("active", True)
-            else:
-                tab.setEnabled(False)
-                tab.setToolTip("Переключение пресетов — этап 4")
-            self._tabs.addWidget(tab)
-        self._tabs_box.setVisible(bool(presets))
-
-        if active:
-            assigned = sum(v.assigned for v in self._views)
-            self._preset_caption.setText(f"Пресет «{preset_title(data, active)}» · "
-                                         f"назначено {assigned} из {BUTTON_COUNT}")
-        else:
-            self._preset_caption.setText("Конфиг не загружен")
-
+        editable = bool(self._active) and not error
+        reason = ("В config.json ошибка — исправьте файл, и здесь снова можно будет редактировать. "
+                  "Кнопки пока работают по прежней версии." if error else "")
+        self.inspector.set_editable(editable, reason)
         if error:
-            self._config_icon.setPixmap(_dot(theme.WARN, 8))
-            self._config_status.setText("Ошибка в config.json — работают прежние настройки" if presets
-                                        else "Ошибка в config.json")
-            self._config_status.setToolTip(error)
-        else:
-            self._config_icon.setPixmap(_dot(theme.OK, 8))
-            self._config_status.setText("Работает по config.json")
-            self._config_status.setToolTip("")
+            self._set_status("warn", "Ошибка в config.json — работают прежние настройки" if presets
+                             else "Ошибка в config.json", error)
+        elif self._status_text.text() == "" or self._status_kind == "warn":
+            self._set_status("ok", "Работает по config.json")
 
     def set_connected(self, connected: bool) -> None:
-        self._connected = connected
         if not connected:
             self.grid.clear_pressed()
         self._device_caption.setText("Устройство подключено" if connected else "Нет связи")
@@ -369,8 +585,127 @@ class ButtonsPage(QWidget):
     def on_button_event(self, number: int, pressed: bool) -> None:
         self.grid.set_pressed(number, pressed)
 
-    # --- внутреннее ---
+    def flush(self) -> None:
+        """Сохранить отложенные изменения сейчас (уход из поля, выход из программы)."""
+        self._save_timer.stop()
+        if self._pending:
+            self._save()
+
+    # --- правка ---
+
+    @staticmethod
+    def _set_optional(button: dict, key: str, value) -> None:
+        if value:
+            button[key] = value
+        else:
+            button.pop(key, None)
+
+    def _edit_preset(self, mutate: Callable[[dict], None], typing: bool = False) -> None:
+        """Изменить активный пресет в копии конфига, показать и сохранить (текст — с паузой).
+        Копия, а не правка на месте: self._data должен совпадать с тем, что лежит в ConfigStore."""
+        if not self._active or self._error:
+            return
+        data = copy.deepcopy(self._data)
+        mutate(data["presets"][self._active])
+        self._data = data
+        self._refresh_views()
+        if typing:
+            self._pending = True
+            self._save_timer.start(TYPING_SAVE_MS)
+        else:
+            self._save_timer.stop()
+            self._save()
+
+    def _edit(self, mutate: Callable[[dict], None], typing: bool = False) -> None:
+        """Изменить поля выбранной кнопки (только назначенной)."""
+        key = str(self._selected)
+        if self._views[self._selected - 1].assigned:
+            self._edit_preset(lambda preset: mutate(preset[key]), typing)
+
+    def _change_kind(self, kind: str) -> None:
+        """Новый тип действия ("key" / "media") или "" — очистить. Подпись, иконка и цвет сохраняются."""
+        if kind == self._views[self._selected - 1].kind:
+            return
+        key = str(self._selected)
+
+        def mutate(preset: dict) -> None:
+            rest = {k: v for k, v in preset.get(key, {}).items() if k not in ACTION_FIELDS}
+            if kind == "key":
+                preset[key] = {"action": "key", "keys": DEFAULT_KEYS, **rest}
+            elif kind == "media":
+                preset[key] = {"action": "media", "app": DEFAULT_MEDIA_APP, "command": "play_pause", **rest}
+            else:
+                preset.pop(key, None)
+
+        self._edit_preset(mutate)
+        self.inspector.focus_main_field()
+
+    def _confirm_clear(self) -> None:
+        view = self._views[self._selected - 1]
+        box = QMessageBox(QMessageBox.Question, "Очистить кнопку",
+                          f"Убрать действие, подпись и цвет у кнопки {view.number} «{view.title}»?",
+                          QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText("Очистить")
+        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.setDefaultButton(QMessageBox.Cancel)
+        if box.exec() == QMessageBox.Yes:
+            self._change_kind("")
+
+    def _save(self) -> None:
+        self._pending = False
+        try:
+            self._save_config(self._data)
+        except ConfigError as exc:   # не должно случаться: поля проверяются до сохранения
+            log.error("Не сохранил config.json: %s", exc)
+            self._set_status("error", "Не сохранено: ошибка в настройке", str(exc))
+        except OSError as exc:
+            log.error("Не удалось записать config.json: %s", exc)
+            self._set_status("error", "Не удалось записать config.json", str(exc))
+        else:
+            self._set_status("ok", "Сохранено в config.json")
+
+    # --- показ ---
+
+    _status_kind = ""
+
+    def _set_status(self, kind: str, text: str, tooltip: str = "") -> None:
+        self._status_kind = kind
+        if kind == "ok":
+            self._status_icon.setPixmap(icons.render_svg(CHECK_SVG, 16))
+        else:
+            self._status_icon.setPixmap(_dot(theme.WARN if kind == "warn" else theme.ERROR, 8))
+        self._status_text.setText(text)
+        self._status_text.setToolTip(tooltip)
+
+    def _refresh_views(self) -> None:
+        presets = self._data.get("presets") if isinstance(self._data.get("presets"), dict) else {}
+        buttons = presets.get(self._active, {}) if self._active else {}
+        self._views = [describe(n, buttons.get(str(n))) for n in range(1, BUTTON_COUNT + 1)]
+        self.grid.set_views(self._views)
+        self.inspector.show_button(self._views[self._selected - 1])
+        if self._active:
+            assigned = sum(v.assigned for v in self._views)
+            self._preset_caption.setText(f"Пресет «{preset_title(self._data, self._active)}» · "
+                                         f"назначено {assigned} из {BUTTON_COUNT}")
+        else:
+            self._preset_caption.setText("Конфиг не загружен")
+
+    def _rebuild_tabs(self, presets: dict) -> None:
+        _clear(self._tabs)
+        for preset_id in presets:
+            tab = QPushButton(preset_title(self._data, preset_id))
+            tab.setObjectName("Tab")
+            if preset_id == self._active:
+                tab.setIcon(_dot(preset_color(self._data, preset_id) or theme.ACCENT))
+                tab.setIconSize(QSize(6, 6))
+                tab.setProperty("active", True)
+            else:
+                tab.setEnabled(False)
+                tab.setToolTip("Переключение пресетов — этап 4")
+            self._tabs.addWidget(tab)
+        self._tabs_box.setVisible(bool(presets))
 
     def _select(self, number: int) -> None:
+        self.flush()
         self._selected = number
         self.inspector.show_button(self._views[number - 1])

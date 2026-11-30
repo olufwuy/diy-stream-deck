@@ -9,6 +9,13 @@ from typing import Optional
 
 from gui.icons import TILE_ICONS
 
+ICON_TITLES = {
+    "mic_off": "Микрофон выкл.", "headphones": "Наушники", "broadcast": "Эфир", "record": "Запись",
+    "gamepad": "Игра", "coffee": "Отошёл", "play_pause": "Пауза / плей", "next": "Следующий",
+    "prev": "Предыдущий", "volume": "Громкость", "volume_off": "Звук выкл.", "keyboard": "Клавиатура",
+    "refresh": "Обновить",
+}
+
 MEDIA_COMMAND_TITLES = {
     "play_pause": "Пауза / воспроизведение",
     "play": "Воспроизведение",
@@ -69,7 +76,7 @@ def key_title(part: str) -> str:
 class ButtonView:
     number: int
     assigned: bool
-    label: str = ""                     # подпись (может быть пустой)
+    label: str = ""                     # подпись как в конфиге (может быть пустой)
     icon: str = "empty"                 # ключ из TILE_ICONS
     color: Optional[str] = None         # цвет подсветки "#RRGGBB" или None
     mode: str = "event"                 # "event" — выполняет программа, "key" — устройство
@@ -77,18 +84,24 @@ class ButtonView:
     action: str = "Не назначена"        # «Комбинация клавиш», «Пауза / воспроизведение»
     keycaps: list[str] = field(default_factory=list)
     params: list[tuple[str, str]] = field(default_factory=list)
+    # сырые значения для редактора
+    kind: str = ""                      # "key" | "media" | "" (не назначена)
+    keys: str = ""
+    app: str = ""
+    command: str = ""
+    icon_set: str = ""                  # иконка, явно заданная в конфиге ("" — подбирается сама)
 
     @property
     def title(self) -> str:
         """Что писать на плитке и в заголовке инспектора."""
-        return self.label or (self.action if self.assigned else "Пусто")
+        return self.label.strip() or (self.action if self.assigned else "Пусто")
 
 
 def describe(number: int, raw: Optional[dict]) -> ButtonView:
     if not isinstance(raw, dict) or "action" not in raw:
         return ButtonView(number, assigned=False)
 
-    view = ButtonView(number, assigned=True, label=str(raw.get("label", "")).strip())
+    view = ButtonView(number, assigned=True, label=str(raw.get("label", "")))
     color = raw.get("color")
     if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
         view.color = color.upper()
@@ -96,8 +109,10 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
         view.mode = "key"
 
     kind = raw.get("action")
+    view.kind = kind if kind in ("key", "media") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
+        view.keys = text
         parts = [p for p in text.split("+") if p.strip()]
         view.category = "Клавиатура"
         view.keycaps = [key_title(p) for p in parts]
@@ -110,6 +125,7 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
             view.icon = "keyboard"
     elif kind == "media":
         command = str(raw.get("command", ""))
+        view.app, view.command = str(raw.get("app", "")), command
         view.category = "Медиа"
         view.action = MEDIA_COMMAND_TITLES.get(command, command)
         view.icon = {"next": "next", "prev": "prev"}.get(command, "play_pause")
@@ -119,7 +135,7 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
 
     icon = raw.get("icon")
     if isinstance(icon, str) and icon in TILE_ICONS:
-        view.icon = icon
+        view.icon = view.icon_set = icon
     return view
 
 

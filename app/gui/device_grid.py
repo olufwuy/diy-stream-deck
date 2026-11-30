@@ -1,5 +1,7 @@
 """Превью устройства 2×4: рамка, плитки кнопок, выбор кнопки и подсветка реальных нажатий.
 
+Цвет подсветки показывается только полоской внизу плитки (свечение под плиткой убрано по решению 30.11.2026).
+
 Рисуется одним виджетом (QPainter), чтобы плитки оставались квадратными при любой ширине окна.
 Размеры — из Main.dc.html: рамка до 560 px, отступы 18/24/26, зазор 14, скругление плитки 14.
 """
@@ -26,12 +28,6 @@ HANDLE = "#1E2126"
 TILE_HOVER = "#1E2126"
 TILE_PRESSED = "#262A31"
 BADGE_BORDER = "#33383F"
-
-
-def _with_alpha(color: str, alpha: int) -> QColor:
-    result = QColor(color)
-    result.setAlpha(alpha)
-    return result
 
 
 class DeviceGrid(QWidget):
@@ -148,34 +144,18 @@ class DeviceGrid(QWidget):
         p.setBrush(QColor(HANDLE))
         p.drawRoundedRect(QRectF(frame.center().x() - 20, frame.top() + PAD_TOP, 40, HANDLE_H), 3, 3)
 
-        rects = self._tile_rects()
-        for view, rect in zip(self._views, rects):      # сначала всё свечение, потом плитки поверх
-            self._paint_glow(p, view, rect)
-        for view, rect in zip(self._views, rects):
+        for view, rect in zip(self._views, self._tile_rects()):
             self._paint_tile(p, view, rect)
         p.end()
-
-    def _paint_glow(self, p: QPainter, view: ButtonView, rect: QRectF) -> None:
-        pressed = view.number in self._pressed
-        color = view.color or (theme.ACCENT if pressed else None)
-        if not color:
-            return
-        p.setPen(Qt.NoPen)
-        # Мягкая тень цвета подсветки, как box-shadow «0 14px 30px -16px» в макете;
-        # при нажатии — сильнее и вокруг всей плитки.
-        steps, spread, shift, alpha = (10, 14, 0, 22) if pressed else (8, 6, 10, 12)
-        for i in range(steps):
-            grow = spread * (i + 1) / steps
-            glow = rect.adjusted(-grow + (0 if pressed else 10), -grow + shift, grow - (0 if pressed else 10), grow + shift)
-            p.setBrush(_with_alpha(color, alpha))
-            p.drawRoundedRect(glow, 14 + grow, 14 + grow)
 
     def _paint_tile(self, p: QPainter, view: ButtonView, rect: QRectF) -> None:
         pressed = view.number in self._pressed
         hover = view.number == self._hover
 
         background = TILE_PRESSED if pressed else TILE_HOVER if hover else theme.BG_FIELD
-        border = QPen(QColor(view.color or theme.ACCENT), 1.5) if pressed else QPen(QColor(theme.BORDER_FIELD), 1)
+        # Нажатая кнопка — светлее фон и рамка цвета подсветки (без свечения вокруг).
+        # Без цвета — нейтральная светлая рамка, чтобы не путать с обводкой выбранной плитки (акцент).
+        border = QPen(QColor(view.color or theme.TEXT_3), 2) if pressed else QPen(QColor(theme.BORDER_FIELD), 1)
         p.setPen(border)
         p.setBrush(QColor(background))
         p.drawRoundedRect(rect, 14, 14)

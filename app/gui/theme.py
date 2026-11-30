@@ -60,6 +60,8 @@ def _css_families(families: list[str]) -> str:
     return ", ".join(f'"{f}"' for f in families)
 
 
+CHEVRON = (Path(__file__).with_name("assets") / "chevron.svg").as_posix()   # стрелка выпадающих списков
+
 UI_CSS = _css_families(UI_FAMILIES)
 MONO_CSS = _css_families(MONO_FAMILIES)
 
@@ -153,7 +155,48 @@ QLineEdit {{
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
 }}
 QLineEdit:focus {{ border-color: {ACCENT}; }}
-QLineEdit:read-only {{ color: {TEXT_2}; }}
+QLineEdit:read-only, QLineEdit:disabled {{ color: {TEXT_3}; }}
+QLineEdit[invalid="true"] {{ border-color: {ERROR}; }}
+#MonoEdit {{ font-family: {MONO_CSS}; font-size: 13px; }}
+#FieldError {{ font-size: 12px; color: {ERROR}; }}
+#Banner {{
+    font-size: 12px; color: {WARN};
+    background: rgba(245, 184, 75, 0.08);
+    border: 1px solid rgba(245, 184, 75, 0.35); border-radius: 8px;
+    padding: 8px 10px;
+}}
+QComboBox {{
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: {BG_FIELD};
+    color: {TEXT};
+}}
+QComboBox:focus, QComboBox:on {{ border-color: {ACCENT}; }}
+QComboBox:disabled {{ color: {TEXT_3}; }}
+QComboBox::drop-down {{ border: 0; width: 30px; }}
+QComboBox::down-arrow {{ image: url("{CHEVRON}"); width: 12px; height: 12px; }}
+QComboBox QAbstractItemView {{
+    background: {BG_CARD};
+    border: 1px solid {BORDER}; border-radius: 8px;
+    padding: 4px; outline: 0;
+    color: {TEXT};
+    selection-background-color: {BG_SELECTED}; selection-color: {TEXT};
+}}
+QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-radius: 6px; }}
+#IconButton {{
+    min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: transparent;
+}}
+#IconButton:hover {{ background: {BG_SELECTED}; }}
+#LinkButton {{
+    border: 0; background: transparent;
+    color: {ACCENT}; font-size: 12px;
+    padding: 4px 6px;
+}}
+#LinkButton:hover {{ color: {ACCENT_HOVER}; }}
+#LinkButton:disabled {{ color: {TEXT_3}; }}
 #ActionCard {{
     border: 1px solid {BORDER_FIELD}; border-radius: 10px;
     background: {BG_FIELD};
@@ -170,12 +213,6 @@ QLineEdit:read-only {{ color: {TEXT_2}; }}
     background: #22262C;
     border: 1px solid #33383F; border-bottom-width: 2px; border-radius: 6px;
 }}
-#Params {{ border: 1px solid {BORDER}; border-radius: 10px; }}
-#ParamRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
-#ParamRowLast {{ background: transparent; }}
-#ParamName {{ font-size: 13px; color: {TEXT_2}; background: transparent; }}
-#ParamValue {{ font-size: 13px; background: transparent; }}
-#ParamValueMono {{ font-size: 12px; font-family: {MONO_CSS}; background: transparent; }}
 #Segmented {{
     background: #0E0F11;
     border: 1px solid {DIVIDER}; border-radius: 10px;
@@ -194,6 +231,20 @@ QLineEdit:read-only {{ color: {TEXT_2}; }}
     color: {TEXT}; font-size: 13px; font-weight: 500;
 }}
 #SecondaryButton:hover {{ background: {BG_SELECTED}; }}
+#SecondaryButton:disabled {{ color: {TEXT_3}; }}
+
+/* окна подтверждения */
+QMessageBox {{ background: {BG_CARD}; }}
+QMessageBox QLabel {{ color: {TEXT}; }}
+QMessageBox QPushButton {{
+    min-height: 34px; min-width: 96px;
+    padding: 0 14px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: {BG_FIELD};
+    color: {TEXT}; font-size: 13px;
+}}
+QMessageBox QPushButton:hover {{ background: {BG_SELECTED}; }}
+QMessageBox QPushButton:default {{ border-color: {ACCENT}; }}
 
 /* меню (в т.ч. меню иконки в трее) */
 QMenu {{

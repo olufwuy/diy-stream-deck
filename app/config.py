@@ -18,6 +18,7 @@ import json
 import logging
 import os
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Union
@@ -123,6 +124,26 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     return parse_config(read_json(path))
 
 
+def dump_config(data: dict) -> str:
+    """JSON в том же виде, что и ручной config.json: объекты из одних простых значений
+    (кнопка, метаданные пресета) — в одну строку, остальное — с отступами."""
+    def scalar(value) -> str:
+        return json.dumps(value, ensure_ascii=False)
+
+    def fmt(value, level: int) -> str:
+        if not isinstance(value, dict):
+            return scalar(value)
+        if not value:
+            return "{}"
+        if not any(isinstance(v, (dict, list)) for v in value.values()):
+            return "{ " + ", ".join(f"{scalar(k)}: {scalar(v)}" for k, v in value.items()) + " }"
+        pad = "  " * (level + 1)
+        items = [f"{pad}{scalar(k)}: {fmt(v, level + 1)}" for k, v in value.items()]
+        return "{\n" + ",\n".join(items) + "\n" + "  " * level + "}"
+
+    return fmt(data, 0) + "\n"
+
+
 class ConfigStore:
     """Держит текущий конфиг и сам перечитывает файл, если тот изменился.
 
@@ -187,3 +208,34 @@ class ConfigStore:
         Файл здесь не перепроверяется: GUI узнаёт об изменениях через on_change."""
         with self._lock:
             return copy.deepcopy(self._raw)
+
+    def save(self, data: dict) -> None:
+        """Проверить и записать конфиг (из GUI).
+
+        ConfigError — данные не прошли проверку, файл не тронут. OSError — не удалось записать.
+        Пишем во временный файл и подменяем им config.json, чтобы при сбое не остался обрезанный файл.
+        """
+        data = copy.deepcopy(data)
+        if "version" not in data:
+            data = {"version": 2, **data}
+        config = parse_config(data)
+        text = dump_config(data)
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        with self._lock:
+            tmp.write_text(text, encoding="utf-8")
+            for attempt in range(5):
+                try:
+                    os.replace(tmp, self.path)
+                    break
+                except PermissionError:
+                    # файл на миг занят (синхронизация iCloud, антивирус) — пробуем ещё
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.1)
+            self._mtime = self._file_mtime()   # чтобы проверка изменений не перечитала наш же файл
+            self._config = config
+            self._raw = data
+            self.error = None
+        log.info("Конфиг сохранён: пресет %r, назначено кнопок: %d", config.active_preset, len(config.buttons))
+        if self.on_change:
+            self.on_change()
