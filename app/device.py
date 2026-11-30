@@ -65,6 +65,7 @@ class DeviceReader:
         self._busy_logged = False   # чтобы не писать «порт занят» каждые 2 с
         self._thread = threading.Thread(target=self._run, name="DeviceReader", daemon=True)
         self.port: Optional[str] = None
+        self.busy_port: Optional[str] = None   # Pico найдена, но порт занят другой программой (для GUI)
 
     def start(self) -> None:
         self._thread.start()
@@ -92,6 +93,7 @@ class DeviceReader:
         while not self._stop.is_set():
             port = find_pico_port()
             if port is None:
+                self.busy_port = None
                 if not searching_logged:
                     log.info("Pico не найдена, ищу каждые %.0f с...", RETRY_SECONDS)
                     searching_logged = True
@@ -106,6 +108,7 @@ class DeviceReader:
             except serial.SerialException as exc:
                 # pyserial на Windows: "could not open port 'COM5': PermissionError(13, ...)"
                 if "PermissionError" in str(exc):
+                    self.busy_port = port
                     if not self._busy_logged:
                         log.warning("%s занят другой программой (ещё один main.py / монитор порта Arduino IDE?), "
                                     "жду, пока освободится", port)
@@ -123,6 +126,7 @@ class DeviceReader:
         with serial.Serial(port, BAUDRATE, timeout=READ_TIMEOUT) as ser:
             ser.dtr = True
             self._busy_logged = False
+            self.busy_port = None
             log.info("Подключено: %s", port)
             self._set_port(port)
             while not self._stop.is_set():

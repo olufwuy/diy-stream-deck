@@ -61,6 +61,7 @@ def _css_families(families: list[str]) -> str:
 
 
 CHEVRON = (Path(__file__).with_name("assets") / "chevron.svg").as_posix()   # стрелка выпадающих списков
+CHECK = (Path(__file__).with_name("assets") / "check.svg").as_posix()       # галочка в чекбоксе
 
 UI_CSS = _css_families(UI_FAMILIES)
 MONO_CSS = _css_families(MONO_FAMILIES)
@@ -383,6 +384,32 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
     padding: 0 10px;
 }}
 #SegmentLive:checked {{ background: {BG_SEGMENT}; color: {TEXT}; }}
+
+/* раздел «Устройство» */
+#DeviceCard {{
+    background: {BG_CARD};
+    border: 1px solid {BORDER}; border-radius: 14px;
+}}
+#CardTitle {{ font-size: 15px; font-weight: 600; background: transparent; }}
+#CardAside {{ font-size: 12px; color: {TEXT_2}; background: transparent; }}
+#InfoRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
+#InfoName {{ font-size: 13px; color: {TEXT_2}; background: transparent; }}
+#InfoValue {{ font-size: 13px; background: transparent; }}
+#InfoValueMono {{ font-size: 12px; font-family: {MONO_CSS}; background: transparent; }}
+#InfoValueMuted {{ font-size: 13px; color: {TEXT_3}; background: transparent; }}
+#EventLog {{
+    background: {BG_SIDEBAR};
+    border: 0; border-radius: 9px;
+    padding: 8px 10px;
+    font-family: {MONO_CSS}; font-size: 12px; color: {TEXT_2};
+}}
+QCheckBox {{ font-size: 13px; spacing: 10px; background: transparent; }}
+QCheckBox::indicator {{
+    width: 16px; height: 16px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 4px;
+    background: {BG_FIELD};
+}}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{CHECK}"); }}
 
 /* окна подтверждения */
 QMessageBox {{ background: {BG_CARD}; }}

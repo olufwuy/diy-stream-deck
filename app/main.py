@@ -31,6 +31,7 @@ from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
 from gui.buttons_page import ButtonsPage
+from gui.device_page import DevicePage
 from gui.preset_ops import PresetOps
 from gui.presets_page import PresetsPage
 from gui.tray_icon import TrayIcon
@@ -99,8 +100,12 @@ def main() -> int:
     bridge = CoreBridge()
     store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
+    suppress_actions = threading.Event()   # идёт «Тест кнопок» в разделе «Устройство»
+
     def on_event(button: int, pressed: bool) -> None:      # поток порта
         bridge.button_event.emit(button, pressed)
+        if pressed and suppress_actions.is_set():
+            return          # тест: только журнал; отпускания пропускаем, чтобы зажатое всегда отпускалось
         runner.handle(button, pressed)
 
     def on_status(port: Optional[str]) -> None:            # поток порта
@@ -145,6 +150,13 @@ def main() -> int:
         window.show_section("buttons")
 
     presets_page.edit_requested.connect(edit_preset)
+
+    device_page = DevicePage(get_busy_port=lambda: reader.busy_port)
+    window.set_page("device", device_page)
+    device_page.reconnect_requested.connect(reader.reconnect)
+    device_page.suppress_changed.connect(lambda on: suppress_actions.set() if on else suppress_actions.clear())
+    bridge.device_status.connect(device_page.set_port)
+    bridge.button_event.connect(device_page.on_button_event)
 
     def refresh_status() -> None:
         window.set_status(bridge.port, store.error)
