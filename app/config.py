@@ -13,6 +13,7 @@
 Номера кнопок 1..8, "label" — необязательная подпись для себя.
 """
 
+import copy
 import json
 import logging
 import os
@@ -104,7 +105,8 @@ def parse_config(data) -> Config:
     return Config(active_preset=active, buttons=parsed[active], presets=list(presets))
 
 
-def load_config(path: Path = CONFIG_PATH) -> Config:
+def read_json(path: Path = CONFIG_PATH):
+    """Прочитать файл как JSON, без проверки содержимого."""
     try:
         # utf-8-sig: Блокнот иногда сохраняет с BOM
         text = path.read_text(encoding="utf-8-sig")
@@ -114,7 +116,11 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ConfigError(f"ошибка JSON в строке {exc.lineno}, столбце {exc.colno}: {exc.msg}") from None
-    return parse_config(data)
+    return data
+
+
+def load_config(path: Path = CONFIG_PATH) -> Config:
+    return parse_config(read_json(path))
 
 
 class ConfigStore:
@@ -127,6 +133,7 @@ class ConfigStore:
         self.path = path
         self._lock = threading.Lock()
         self._config = Config()
+        self._raw: dict = {}               # исходный JSON последней удачной загрузки (для GUI)
         self._mtime: Optional[float] = None
         self.error: Optional[str] = None   # текст ошибки последней загрузки, None — всё ок
         self.on_change: Optional[Callable[[], None]] = None   # вызывается после каждого перечитывания
@@ -154,7 +161,9 @@ class ConfigStore:
         with self._lock:
             self._mtime = self._file_mtime()
             try:
-                self._config = load_config(self.path)
+                data = read_json(self.path)
+                self._config = parse_config(data)
+                self._raw = data
             except ConfigError as exc:
                 self.error = str(exc)
                 if self._config.presets:
@@ -171,3 +180,10 @@ class ConfigStore:
         self.check_changed()
         with self._lock:
             return self._config
+
+    def raw(self) -> dict:
+        """Копия исходного JSON, с которым сейчас работают кнопки (с полями, которые парсер не читает:
+        icon, color…). Если в файле ошибка — прежняя удачная версия.
+        Файл здесь не перепроверяется: GUI узнаёт об изменениях через on_change."""
+        with self._lock:
+            return copy.deepcopy(self._raw)

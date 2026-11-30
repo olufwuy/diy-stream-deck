@@ -198,6 +198,16 @@ class MainWindow(QMainWindow):
         self._nav.button(index).setChecked(True)
         self._stack.setCurrentIndex(index)
 
+    def set_page(self, key: str, page: QWidget) -> None:
+        """Заменить пустой раздел настоящим."""
+        index = self._index[key]
+        old = self._stack.widget(index)
+        current = self._stack.currentIndex()
+        self._stack.insertWidget(index, page)
+        self._stack.removeWidget(old)
+        old.deleteLater()
+        self._stack.setCurrentIndex(current)
+
     def set_status(self, port: Optional[str], config_error: Optional[str]) -> None:
         self.status_card.set_state(port, config_error)
 

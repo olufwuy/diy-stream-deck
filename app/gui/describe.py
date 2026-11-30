@@ -1,0 +1,142 @@
+"""Как показывать кнопку из config.json: подпись, иконка, категория, название действия, клавиши.
+
+Работает с «сырым» JSON (ConfigStore.raw()), потому что там есть поля, которые ядро не читает
+(icon, color, mode). Сам JSON уже проверен parse_config, так что обязательные поля на месте.
+"""
+
+from dataclasses import dataclass, field
+from typing import Optional
+
+from gui.icons import TILE_ICONS
+
+MEDIA_COMMAND_TITLES = {
+    "play_pause": "Пауза / воспроизведение",
+    "play": "Воспроизведение",
+    "pause": "Пауза",
+    "next": "Следующий трек",
+    "prev": "Предыдущий трек",
+}
+
+# Системные медиаклавиши из keys.py — у них своя иконка и категория.
+_MEDIA_KEY_ICONS = {
+    "volume_mute": "volume_off", "mute": "volume_off",
+    "volume_up": "volume", "volume_down": "volume",
+    "play_pause": "play_pause", "stop_media": "play_pause",
+    "next_track": "next", "prev_track": "prev", "previous_track": "prev",
+}
+
+_KEY_TITLES = {
+    "ctrl": "Ctrl", "control": "Ctrl", "lctrl": "Ctrl", "rctrl": "RCtrl",
+    "shift": "Shift", "lshift": "Shift", "rshift": "RShift",
+    "alt": "Alt", "lalt": "Alt", "ralt": "RAlt", "altgr": "AltGr",
+    "win": "Win", "lwin": "Win", "rwin": "RWin", "windows": "Win", "menu": "Menu", "apps": "Menu",
+    "enter": "Enter", "return": "Enter", "esc": "Esc", "escape": "Esc", "tab": "Tab", "space": "Space",
+    "backspace": "Backspace", "delete": "Del", "del": "Del", "insert": "Ins", "ins": "Ins",
+    "home": "Home", "end": "End", "pageup": "PgUp", "page_up": "PgUp", "pgup": "PgUp",
+    "pagedown": "PgDn", "page_down": "PgDn", "pgdn": "PgDn",
+    "left": "←", "up": "↑", "right": "→", "down": "↓",
+    "capslock": "Caps", "caps_lock": "Caps", "printscreen": "PrtSc", "print_screen": "PrtSc", "prtsc": "PrtSc",
+    "pause": "Pause", "numlock": "NumLock", "num_lock": "NumLock", "scrolllock": "ScrLk", "scroll_lock": "ScrLk",
+    "volume_mute": "Mute", "mute": "Mute", "volume_up": "Vol +", "volume_down": "Vol −",
+    "play_pause": "Play/Pause", "stop_media": "Stop", "next_track": "Next", "prev_track": "Prev",
+    "previous_track": "Prev",
+    "minus": "-", "equals": "=", "plus": "=", "comma": ",", "period": ".", "dot": ".", "slash": "/",
+    "backtick": "`", "grave": "`", "lbracket": "[", "backslash": "\\", "rbracket": "]",
+    "semicolon": ";", "quote": "'",
+}
+
+
+def _norm(part: str) -> str:
+    part = part.strip().lower()
+    return part.replace(" ", "_").replace("-", "_") if len(part) > 1 else part
+
+
+def key_title(part: str) -> str:
+    """"ctrl" -> "Ctrl", "f13" -> "F13", "a" -> "A", "num5" -> "Num 5"."""
+    name = _norm(part)
+    if name in _KEY_TITLES:
+        return _KEY_TITLES[name]
+    if len(name) == 1:
+        return name.upper()
+    if name[0] == "f" and name[1:].isdigit():
+        return name.upper()
+    if name.startswith("num") and name[3:].isdigit():
+        return f"Num {name[3:]}"
+    return name.replace("_", " ").title()
+
+
+@dataclass
+class ButtonView:
+    number: int
+    assigned: bool
+    label: str = ""                     # подпись (может быть пустой)
+    icon: str = "empty"                 # ключ из TILE_ICONS
+    color: Optional[str] = None         # цвет подсветки "#RRGGBB" или None
+    mode: str = "event"                 # "event" — выполняет программа, "key" — устройство
+    category: str = ""                  # «Клавиатура», «Медиа»
+    action: str = "Не назначена"        # «Комбинация клавиш», «Пауза / воспроизведение»
+    keycaps: list[str] = field(default_factory=list)
+    params: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def title(self) -> str:
+        """Что писать на плитке и в заголовке инспектора."""
+        return self.label or (self.action if self.assigned else "Пусто")
+
+
+def describe(number: int, raw: Optional[dict]) -> ButtonView:
+    if not isinstance(raw, dict) or "action" not in raw:
+        return ButtonView(number, assigned=False)
+
+    view = ButtonView(number, assigned=True, label=str(raw.get("label", "")).strip())
+    color = raw.get("color")
+    if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
+        view.color = color.upper()
+    if raw.get("mode") == "key":
+        view.mode = "key"
+
+    kind = raw.get("action")
+    if kind == "key":
+        text = str(raw.get("keys", ""))
+        parts = [p for p in text.split("+") if p.strip()]
+        view.category = "Клавиатура"
+        view.keycaps = [key_title(p) for p in parts]
+        view.params = [("Клавиши", text)]
+        media_icon = _MEDIA_KEY_ICONS.get(_norm(parts[0])) if len(parts) == 1 else None
+        if media_icon:
+            view.action, view.icon = "Медиаклавиша", media_icon
+        else:
+            view.action = "Комбинация клавиш" if len(parts) > 1 else "Клавиша"
+            view.icon = "keyboard"
+    elif kind == "media":
+        command = str(raw.get("command", ""))
+        view.category = "Медиа"
+        view.action = MEDIA_COMMAND_TITLES.get(command, command)
+        view.icon = {"next": "next", "prev": "prev"}.get(command, "play_pause")
+        view.params = [("Приложение", str(raw.get("app", ""))), ("Команда", view.action)]
+    else:
+        view.category, view.action = "?", f"Неизвестное действие {kind!r}"
+
+    icon = raw.get("icon")
+    if isinstance(icon, str) and icon in TILE_ICONS:
+        view.icon = icon
+    return view
+
+
+def preset_title(data: dict, preset_id: str) -> str:
+    """Имя пресета для показа: preset_meta[id].title или сам id."""
+    meta = data.get("preset_meta")
+    if isinstance(meta, dict) and isinstance(meta.get(preset_id), dict):
+        title = meta[preset_id].get("title")
+        if isinstance(title, str) and title.strip():
+            return title.strip()
+    return preset_id
+
+
+def preset_color(data: dict, preset_id: str) -> Optional[str]:
+    meta = data.get("preset_meta")
+    if isinstance(meta, dict) and isinstance(meta.get(preset_id), dict):
+        color = meta[preset_id].get("color")
+        if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
+            return color
+    return None

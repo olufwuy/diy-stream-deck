@@ -111,6 +111,90 @@ QWidget {{
     padding: 2px 8px;
 }}
 
+/* раздел «Кнопки» */
+#Tabs {{
+    background: {BG_SIDEBAR};
+    border: 1px solid {DIVIDER}; border-radius: 10px;
+}}
+#Tab {{
+    min-height: 30px; max-height: 30px;
+    padding: 0 12px;
+    border: 0; border-radius: 7px;
+    background: transparent;
+    color: {TEXT_2}; font-size: 13px;
+}}
+#Tab[active="true"] {{ background: #1F2328; color: {TEXT}; font-weight: 500; }}
+#Tab:disabled {{ color: {TEXT_2}; }}
+#HeaderStatus {{ font-size: 13px; color: {TEXT_2}; }}
+#SectionCaption {{ font-size: 13px; color: {TEXT_3}; }}
+#Hint {{ font-size: 13px; color: {TEXT_3}; }}
+
+/* правая панель (инспектор) */
+#Inspector {{ background: {BG_PANEL}; }}
+#InspectorScroll {{
+    background: {BG_PANEL};
+    border: 0; border-left: 1px solid {DIVIDER};
+}}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: #3A3F47; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: #4A505A; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
+#Caption {{ font-size: 12px; color: {TEXT_3}; }}
+#InspectorTitle {{ font-size: 18px; font-weight: 600; }}
+#FieldLabel {{ font-size: 12px; color: {TEXT_2}; }}
+#Note {{ font-size: 12px; color: {TEXT_3}; }}
+QLineEdit {{
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: {BG_FIELD};
+    color: {TEXT};
+    selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
+}}
+QLineEdit:focus {{ border-color: {ACCENT}; }}
+QLineEdit:read-only {{ color: {TEXT_2}; }}
+#ActionCard {{
+    border: 1px solid {BORDER_FIELD}; border-radius: 10px;
+    background: {BG_FIELD};
+}}
+#Chip {{
+    font-size: 11px; color: {TEXT_2};
+    background: {BG_SEGMENT}; border-radius: 6px;
+    padding: 3px 8px;
+}}
+#ActionTitle {{ background: transparent; }}
+#Keycap {{
+    font-family: {MONO_CSS}; font-size: 12px; font-weight: 500;
+    padding: 5px 9px;
+    background: #22262C;
+    border: 1px solid #33383F; border-bottom-width: 2px; border-radius: 6px;
+}}
+#Params {{ border: 1px solid {BORDER}; border-radius: 10px; }}
+#ParamRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
+#ParamRowLast {{ background: transparent; }}
+#ParamName {{ font-size: 13px; color: {TEXT_2}; background: transparent; }}
+#ParamValue {{ font-size: 13px; background: transparent; }}
+#ParamValueMono {{ font-size: 12px; font-family: {MONO_CSS}; background: transparent; }}
+#Segmented {{
+    background: #0E0F11;
+    border: 1px solid {DIVIDER}; border-radius: 10px;
+}}
+#Segment {{
+    min-height: 32px; max-height: 32px;
+    border: 0; border-radius: 7px;
+    background: transparent;
+    color: #5F656E; font-size: 13px; font-weight: 500;
+}}
+#Segment:checked {{ background: {BG_SEGMENT}; color: {TEXT}; }}
+#SecondaryButton {{
+    min-height: 40px; max-height: 40px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 10px;
+    background: {BG_FIELD};
+    color: {TEXT}; font-size: 13px; font-weight: 500;
+}}
+#SecondaryButton:hover {{ background: {BG_SELECTED}; }}
+
 /* меню (в т.ч. меню иконки в трее) */
 QMenu {{
     background: {BG_CARD};

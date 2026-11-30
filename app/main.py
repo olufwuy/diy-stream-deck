@@ -29,6 +29,7 @@ from config import CONFIG_PATH, ConfigStore
 from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
+from gui.buttons_page import ButtonsPage
 from gui.tray_icon import TrayIcon
 from gui.window import MainWindow
 from media import MediaController
@@ -95,13 +96,22 @@ def main() -> int:
     # --- интерфейс ---
     window = MainWindow()
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
+    buttons_page = ButtonsPage()
+    window.set_page("buttons", buttons_page)
 
     def refresh_status() -> None:
         window.set_status(bridge.port, store.error)
         tray.update_state(bridge.port, store.error)
+        buttons_page.set_connected(bridge.port is not None)
+
+    def refresh_config() -> None:
+        buttons_page.set_config(store.raw(), store.error)
+        refresh_status()
 
     bridge.device_status.connect(lambda port: refresh_status())
-    bridge.config_changed.connect(refresh_status)
+    bridge.config_changed.connect(refresh_config)
+    bridge.button_event.connect(buttons_page.on_button_event)
+    buttons_page.open_config_requested.connect(tray.open_config)
 
     def quit_app() -> None:
         window.quitting = True
@@ -139,7 +149,7 @@ def main() -> int:
 
     # --- старт ---
     tray.show()
-    refresh_status()
+    refresh_config()
     if "--tray" not in sys.argv[1:]:
         window.show()
     media.start()

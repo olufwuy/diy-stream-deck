@@ -2,7 +2,7 @@
   "active_preset": "default",
   "presets": {
     "default": {
-      "1": { "action": "key", "keys": "a",           "label": "буква (проверка в Блокноте)" },
+      "1": { "action": "key", "keys": "b",           "label": "буква (проверка в Блокноте)", "color": "#5BD08A", "icon": "mic_off" },
       "2": { "action": "key", "keys": "shift+a",     "label": "заглавная" },
       "3": { "action": "key", "keys": "ctrl+a",      "label": "выделить всё" },
       "4": { "action": "key", "keys": "backspace",   "label": "стереть" },
