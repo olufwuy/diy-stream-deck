@@ -13,6 +13,7 @@
 он перечитывается сам через пару секунд после сохранения.
 """
 
+import copy
 import ctypes
 import logging
 import sys
@@ -30,9 +31,12 @@ from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
 from gui.buttons_page import ButtonsPage
+from gui.preset_ops import PresetOps
+from gui.presets_page import PresetsPage
 from gui.tray_icon import TrayIcon
 from gui.window import MainWindow
 from media import MediaController
+import presets
 
 LOG_PATH = Path(__file__).with_name("streamdeck.log")
 CONFIG_CHECK_MS = 2000
@@ -97,22 +101,57 @@ def main() -> int:
     # --- интерфейс ---
     window = MainWindow()
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
+    preset_ops = PresetOps(store.update, store.raw)
+
+    def save_buttons(data: dict) -> None:
+        """Сохранить правку кнопок из окна. Включённый пресет берём из файла, а не из копии окна:
+        его могли только что переключить из трея (а в 4b — кнопкой на устройстве)."""
+        snapshot = copy.deepcopy(data)
+
+        def mutate(current: dict) -> None:
+            active = current.get("active_preset")
+            current.clear()
+            current.update(snapshot)
+            if active in current.get("presets", {}):
+                current["active_preset"] = active
+
+        store.update(mutate)
+
     def run_button(number: int) -> None:
         """«Выполнить сейчас» — как короткое нажатие на устройстве."""
         runner.handle(number, True)
         QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False))
 
-    buttons_page = ButtonsPage(save_config=store.save, run_button=run_button,
-                               request_media_sessions=media.request_sessions)
+    buttons_page = ButtonsPage(save_config=save_buttons, run_button=run_button,
+                               request_media_sessions=media.request_sessions, preset_ops=preset_ops)
     window.set_page("buttons", buttons_page)
+    presets_page = PresetsPage(preset_ops)
+    window.set_page("presets", presets_page)
+
+    def edit_preset(preset_id: str) -> None:
+        buttons_page.view_preset(preset_id)
+        window.show_section("buttons")
+
+    presets_page.edit_requested.connect(edit_preset)
 
     def refresh_status() -> None:
         window.set_status(bridge.port, store.error)
         tray.update_state(bridge.port, store.error)
         buttons_page.set_connected(bridge.port is not None)
 
+    last_active: list[Optional[str]] = [None]
+
     def refresh_config() -> None:
-        buttons_page.set_config(store.raw(), store.error)
+        data, error = store.raw(), store.error
+        buttons_page.set_config(data, error)
+        presets_page.set_config(data, error)
+        active = presets.active(data)
+        tray.set_presets([(pid, presets.title(data, pid), presets.color(data, pid)) for pid in presets.ids(data)],
+                         active, enabled=not error)
+        # Пресет сменился, а окна не видно (трей, позже — кнопка на устройстве) — сказать об этом.
+        if last_active[0] is not None and active != last_active[0] and not window.isActiveWindow():
+            tray.notify(f"Пресет «{presets.title(data, active)}»", "Включён")
+        last_active[0] = active
         refresh_status()
 
     bridge.device_status.connect(lambda port: refresh_status())
@@ -134,6 +173,7 @@ def main() -> int:
 
     tray.open_requested.connect(window.bring_to_front)
     tray.reconnect_requested.connect(reader.reconnect)
+    tray.preset_chosen.connect(lambda pid: preset_ops.activate(pid))
     tray.quit_requested.connect(quit_app)
     window.hidden_to_tray.connect(on_hidden_to_tray)
     show_server = single_instance.ShowRequestServer()

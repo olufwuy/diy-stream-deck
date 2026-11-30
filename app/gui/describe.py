@@ -7,6 +7,7 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+import presets
 from gui.icons import TILE_ICONS
 
 ICON_TITLES = {
@@ -141,18 +142,8 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
 
 def preset_title(data: dict, preset_id: str) -> str:
     """Имя пресета для показа: preset_meta[id].title или сам id."""
-    meta = data.get("preset_meta")
-    if isinstance(meta, dict) and isinstance(meta.get(preset_id), dict):
-        title = meta[preset_id].get("title")
-        if isinstance(title, str) and title.strip():
-            return title.strip()
-    return preset_id
+    return presets.title(data, preset_id)
 
 
 def preset_color(data: dict, preset_id: str) -> Optional[str]:
-    meta = data.get("preset_meta")
-    if isinstance(meta, dict) and isinstance(meta.get(preset_id), dict):
-        color = meta[preset_id].get("color")
-        if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
-            return color
-    return None
+    return presets.color(data, preset_id)

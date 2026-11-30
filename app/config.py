@@ -210,19 +210,34 @@ class ConfigStore:
             return copy.deepcopy(self._raw)
 
     def save(self, data: dict) -> None:
-        """Проверить и записать конфиг (из GUI).
+        """Записать конфиг целиком (из GUI). Ошибки — как у update()."""
+        snapshot = copy.deepcopy(data)
 
-        ConfigError — данные не прошли проверку, файл не тронут. OSError — не удалось записать.
+        def replace(current: dict) -> None:
+            current.clear()
+            current.update(snapshot)
+
+        self.update(replace)
+
+    def update(self, mutate: Callable[[dict], None]) -> None:
+        """Атомарно: взять текущий конфиг, изменить его mutate(data) и записать.
+
+        Чтение и запись — под одной блокировкой, поэтому одновременные правки из окна, трея и
+        потока порта (переключение пресета кнопкой) не затирают друг друга.
+        ConfigError — данные не прошли проверку или в config.json сейчас ошибка (поверх ручных правок
+        не пишем), файл не тронут. OSError — не удалось записать.
         Пишем во временный файл и подменяем им config.json, чтобы при сбое не остался обрезанный файл.
         """
-        data = copy.deepcopy(data)
-        if "version" not in data:
-            data = {"version": 2, **data}
-        config = parse_config(data)
-        text = dump_config(data)
-        tmp = self.path.with_name(self.path.name + ".tmp")
         with self._lock:
-            tmp.write_text(text, encoding="utf-8")
+            if self.error:
+                raise ConfigError(f"в config.json ошибка, сначала исправьте файл: {self.error}")
+            data = copy.deepcopy(self._raw)
+            mutate(data)
+            if "version" not in data:
+                data = {"version": 2, **data}
+            config = parse_config(data)
+            tmp = self.path.with_name(self.path.name + ".tmp")
+            tmp.write_text(dump_config(data), encoding="utf-8")
             for attempt in range(5):
                 try:
                     os.replace(tmp, self.path)
@@ -235,7 +250,6 @@ class ConfigStore:
             self._mtime = self._file_mtime()   # чтобы проверка изменений не перечитала наш же файл
             self._config = config
             self._raw = data
-            self.error = None
         log.info("Конфиг сохранён: пресет %r, назначено кнопок: %d", config.active_preset, len(config.buttons))
         if self.on_change:
             self.on_change()

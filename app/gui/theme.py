@@ -319,6 +319,71 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #PrimaryButton:hover {{ background: {ACCENT_HOVER}; }}
 #PrimaryButton:disabled {{ background: {BORDER_FIELD}; color: {TEXT_3}; }}
 
+/* вкладки: «+» */
+#TabPlus {{
+    min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px;
+    border: 0; border-radius: 7px; background: transparent;
+}}
+#TabPlus:hover, #Tab:hover {{ background: {BG_CARD}; }}
+#Tab[active="true"]:hover {{ background: #1F2328; }}
+
+/* раздел «Пресеты» */
+#PresetsScroll, #PresetsList {{ background: {BG}; border: 0; }}
+#PresetCard {{
+    background: {BG_CARD};
+    border: 1px solid {BORDER}; border-radius: 14px;
+}}
+#PresetCard[active="true"] {{ border-color: #3A4670; }}
+#PresetName {{ font-size: 15px; font-weight: 600; background: transparent; }}
+#ActiveChip {{
+    font-size: 11px; color: {ACCENT_HOVER};
+    background: #1C2130; border-radius: 6px;
+    padding: 3px 8px;
+}}
+#MoreButton {{
+    min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px;
+    border: 0; border-radius: 7px; background: transparent;
+}}
+#MoreButton:hover {{ background: {BG_SELECTED}; }}
+#CardButton {{
+    min-height: 34px; max-height: 34px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: transparent;
+    color: {TEXT}; font-size: 13px;
+}}
+#CardButton:hover {{ background: {BG_SELECTED}; }}
+#ActivateButton {{
+    min-height: 34px; max-height: 34px;
+    border: 0; border-radius: 8px;
+    background: #23272D;
+    color: {TEXT}; font-size: 13px; font-weight: 500;
+}}
+#ActivateButton:hover {{ background: #2A2F36; }}
+#ActivateButton[active="true"] {{ background: #1C2130; color: {ACCENT_HOVER}; }}
+#NewPresetCard {{
+    border: 1px dashed #33383F; border-radius: 14px;
+    background: transparent;
+}}
+#NewPresetCard:hover {{ border-color: {ACCENT}; background: {BG_CARD}; }}
+#NewPresetTitle {{ font-size: 14px; color: {TEXT_2}; background: transparent; }}
+#PanelTitle {{ font-size: 16px; font-weight: 600; }}
+#WayCard {{
+    border: 1px solid {BORDER}; border-radius: 12px;
+    background: {BG_CARD};
+}}
+#WayName {{ font-size: 14px; font-weight: 500; background: transparent; }}
+#WayDesc {{ font-size: 12px; color: {TEXT_2}; background: transparent; }}
+
+/* окно пресета: «пустой / копия» */
+#SegmentLive {{
+    min-height: 32px; max-height: 32px;
+    border: 0; border-radius: 7px;
+    background: transparent;
+    color: {TEXT_2}; font-size: 13px; font-weight: 500;
+    padding: 0 10px;
+}}
+#SegmentLive:checked {{ background: {BG_SEGMENT}; color: {TEXT}; }}
+
 /* окна подтверждения */
 QMessageBox {{ background: {BG_CARD}; }}
 QMessageBox QLabel {{ color: {TEXT}; }}

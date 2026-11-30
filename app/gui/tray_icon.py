@@ -1,7 +1,7 @@
 """Иконка в трее (QSystemTrayIcon): статус устройства и конфига, меню, уведомления.
 
 Макет — docs/design/source/8 · Меню в трее и уведомления.pdf.
-Быстрая смена пресета в меню появится на этапе 4.
+Раздел «Пресет» — быстрая смена: точка цвета пресета, галочка у включённого.
 """
 
 import logging
@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtGui import QAction, QIcon
+from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction
 
 from gui import icons, theme
@@ -70,6 +70,7 @@ class TrayIcon(QObject):
     open_requested = Signal()
     reconnect_requested = Signal()
     quit_requested = Signal()
+    preset_chosen = Signal(str)
 
     def __init__(self, config_path: Path, log_path: Path):
         super().__init__()
@@ -90,6 +91,9 @@ class TrayIcon(QObject):
         self._menu.addAction(header_action)
         self._menu.addSeparator()
 
+        self._preset_actions: list[QAction] = []
+        self._preset_group = QActionGroup(self)
+        self._preset_group.setExclusive(True)
         self._error_action = self._menu.addAction("Ошибка в config.json — открыть", self.open_config)
         self._error_action.setVisible(False)
         open_action = self._menu.addAction("Открыть настройку", self.open_requested.emit)
@@ -114,6 +118,42 @@ class TrayIcon(QObject):
     def hide(self) -> None:
         self._tray.hide()
 
+    def set_presets(self, items: list[tuple[str, str, Optional[str]]], active: Optional[str],
+                    enabled: bool = True) -> None:
+        """items — (id, имя, цвет) по порядку; active — включённый."""
+        for action in self._preset_actions:
+            self._menu.removeAction(action)
+            self._preset_group.removeAction(action)
+            action.deleteLater()
+        self._preset_actions = []
+        if not items:
+            return
+        new: list[QAction] = []
+        caption = QAction("Пресет", self._menu)
+        caption.setEnabled(False)
+        new.append(caption)
+        for preset_id, name, color in items:
+            # Галочка справа, как в макете: при иконке Qt свою отметку не рисует; «\t» — правая колонка.
+            is_active = preset_id == active
+            action = QAction(QIcon(_dot_pixmap(color or theme.ACCENT)), f"{name}\t✓" if is_active else name,
+                             self._menu)
+            action.setCheckable(True)
+            action.setChecked(is_active)
+            if is_active:
+                font = action.font()
+                font.setBold(True)
+                action.setFont(font)
+            action.setEnabled(enabled)
+            action.triggered.connect(lambda _=False, pid=preset_id: self.preset_chosen.emit(pid))
+            self._preset_group.addAction(action)
+            new.append(action)
+        separator = QAction(self._menu)
+        separator.setSeparator(True)
+        new.append(separator)
+        for action in new:
+            self._menu.insertAction(self._error_action, action)
+        self._preset_actions = new
+
     def update_state(self, port: Optional[str], config_error: Optional[str]) -> None:
         color, text = status_text(port, config_error)
         self._tray.setIcon(self._icons[color])
@@ -136,3 +176,17 @@ class TrayIcon(QObject):
         # Левый клик или двойной клик — открыть окно; правый — меню (Qt покажет сам).
         if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick):
             self.open_requested.emit()
+
+
+def _dot_pixmap(color: str, size: int = 16, dot: int = 8) -> QPixmap:
+    pixmap = QPixmap(size * 2, size * 2)
+    pixmap.fill(Qt.transparent)
+    p = QPainter(pixmap)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(color))
+    offset = size - dot
+    p.drawEllipse(offset, offset, dot * 2, dot * 2)
+    p.end()
+    pixmap.setDevicePixelRatio(2)
+    return pixmap

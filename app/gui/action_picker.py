@@ -6,16 +6,15 @@
 
 from typing import Optional
 
-from PySide6.QtCore import QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent
-from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
-                               QVBoxLayout, QWidget)
+from PySide6.QtCore import QSize, Qt, Signal
+from PySide6.QtGui import QKeyEvent, QMouseEvent
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from gui import icons, theme
 from gui.action_catalog import CATEGORIES, SPECS, ActionSpec, category_of
+from gui.widgets import ModalOverlay
 
-CARD_WIDTH, CARD_HEIGHT = 820, 600
-BACKDROP = QColor(6, 7, 9, 188)
+CARD_SIZE = QSize(820, 600)
 
 SEARCH_SVG = icons.LINE.format('<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>')
 CLOSE_SVG = icons.LINE.format('<path d="M6 6l12 12M18 6 6 18"/>')
@@ -80,28 +79,16 @@ class ActionCard(QFrame):
             self.double_clicked.emit(self.spec.id)
 
 
-class ActionPicker(QDialog):
+class ActionPicker(ModalOverlay):
     """Модальное окно. После exec() == Accepted выбранное действие — в chosen."""
 
     def __init__(self, parent: QWidget, subtitle: str, current: Optional[str]):
-        super().__init__(parent)
-        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
-        self.setModal(True)
+        super().__init__(parent, CARD_SIZE)
         self.chosen: Optional[str] = current if current in SPECS else None
         self._category = category_of(self.chosen).id if self.chosen else CATEGORIES[0].id
         self._cards: list[ActionCard] = []
 
-        # Затемнение — на всю клиентскую область главного окна.
-        window = parent.window()
-        central = window.centralWidget() if hasattr(window, "centralWidget") else window
-        top_left = central.mapToGlobal(central.rect().topLeft())
-        self.setGeometry(QRect(top_left, central.size()))
-
-        # --- карточка ---
-        card = QFrame(self)
-        card.setObjectName("PickerCard")
-        self._card = card
+        card = self.card
 
         title = _label("Выбор действия", "PickerTitle")
         sub = _label(subtitle, "Caption")
@@ -225,23 +212,6 @@ class ActionPicker(QDialog):
 
         self._render_actions()
         self._search.setFocus()
-
-    # --- геометрия и фон ---
-
-    def resizeEvent(self, event) -> None:
-        width = min(CARD_WIDTH, self.width() - 48)
-        height = min(CARD_HEIGHT, self.height() - 48)
-        self._card.setGeometry((self.width() - width) // 2, (self.height() - height) // 2, width, height)
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        p = QPainter(self)
-        p.fillRect(self.rect(), BACKDROP)
-        p.end()
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        # клик по затемнению мимо карточки — закрыть
-        if not self._card.geometry().contains(event.position().toPoint()):
-            self.reject()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter):

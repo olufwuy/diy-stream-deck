@@ -21,6 +21,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, 
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 import keys
+import presets as preset_logic
 from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
 from gui.action_catalog import MEDIA_KEYS, build_button, current_action_id
@@ -28,6 +29,8 @@ from gui.action_picker import ActionPicker
 from gui.describe import ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe, preset_color, preset_title
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 from gui.key_recorder import KeyRecorder
+from gui.preset_ops import PresetOps
+from gui.widgets import Swatch
 
 log = logging.getLogger("gui")
 
@@ -95,6 +98,10 @@ def _set_text(edit: QLineEdit, text: str) -> None:
         edit.setText(text)
 
 
+def _without_active(data: dict) -> dict:
+    return {k: v for k, v in data.items() if k != "active_preset"}
+
+
 def _set_invalid(widget: QWidget, invalid: bool) -> None:
     if widget.property("invalid") != invalid:
         widget.setProperty("invalid", invalid)
@@ -107,35 +114,6 @@ def _menu(parent: QWidget) -> QMenu:
     menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
     menu.setAttribute(Qt.WA_TranslucentBackground)
     return menu
-
-
-class Swatch(QWidget):
-    """Кружок цвета подсветки; выбранный — с белой обводкой. Клик по выбранному — снять цвет."""
-
-    clicked = Signal(str)
-
-    def __init__(self, color: str):
-        super().__init__()
-        self.color = color
-        self.checked = False
-        self.setFixedSize(30, 30)
-        self.setCursor(Qt.PointingHandCursor)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.LeftButton and self.isEnabled():
-            self.clicked.emit(self.color)
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        if self.checked:
-            p.setPen(QPen(QColor(theme.TEXT), 2))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(QRectF(1, 1, 28, 28))
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(self.color) if self.isEnabled() else QColor(self.color).darker(170))
-        p.drawEllipse(QPointF(15, 15), 11, 11)
-        p.end()
 
 
 class Inspector(QWidget):
@@ -161,6 +139,7 @@ class Inspector(QWidget):
         self.setAttribute(Qt.WA_StyledBackground)
         self._view = ButtonView(1, assigned=False)
         self._editable = True
+        self._run_allowed = True
 
         # --- шапка ---
         self._caption = _label(name="Caption")
@@ -244,8 +223,8 @@ class Inspector(QWidget):
         kp.addLayout(keycaps_row)
         kp.addWidget(self._media_key_box)
         kp.addLayout(self._field("Клавиши", self._keys_edit, self._keys_error, _label(
-            "Или вручную через «+»: ctrl, shift, alt, win, a–z, f1–f24, enter, space… "
-            "Alt+Tab, Win+… перехватывает Windows — их только вручную.", "Note", wrap=True)))
+            "Или вручную: ctrl+shift+m, f13, volume_mute… Alt+Tab и Win+… — только так.",
+            "Note", wrap=True)))
 
         # параметры медиа
         self._app_edit = QLineEdit()
@@ -418,11 +397,17 @@ class Inspector(QWidget):
             swatch.checked = swatch.color == view.color
             swatch.update()
         self._light_note.setText(
-            "Цвет полоски на плитке. Клик по выбранному — убрать." if view.color
+            "Цвет полоски на плитке. Повторный клик — убрать." if view.color
             else "Не задан — выберите цвет полоски на плитке.")
         self._light_box.setVisible(assigned)
 
-        self._run.setEnabled(assigned)
+        self._run.setEnabled(assigned and self._run_allowed)
+
+    def set_run_allowed(self, allowed: bool, tooltip: str) -> None:
+        """«Выполнить сейчас» — только для пресета, который включён: выполняется то, что на устройстве."""
+        self._run_allowed = allowed
+        self._run.setToolTip(tooltip)
+        self._run.setEnabled(allowed and self._view.assigned)
 
     def set_editable(self, editable: bool, reason: str = "") -> None:
         """Выключить правку (например, когда в config.json ошибка и сохранять поверх нельзя)."""
@@ -558,15 +543,20 @@ def media_app_name(app_id: str) -> str:
 
 class ButtonsPage(QWidget):
     def __init__(self, save_config: Callable[[dict], None], run_button: Callable[[int], None],
-                 request_media_sessions: Optional[Callable[[Callable], None]] = None):
-        """save_config — ConfigStore.save (бросает ConfigError / OSError); run_button(n) — выполнить кнопку;
-        request_media_sessions(callback) — MediaController.request_sessions."""
+                 request_media_sessions: Optional[Callable[[Callable], None]] = None,
+                 preset_ops: Optional[PresetOps] = None):
+        """save_config — сохранить конфиг (бросает ConfigError / OSError); run_button(n) — выполнить кнопку;
+        request_media_sessions(callback) — MediaController.request_sessions; preset_ops — действия с пресетами."""
         super().__init__()
         self._save_config = save_config
         self._run_button = run_button
         self._request_media_sessions = request_media_sessions
-        self._data: dict = {}
-        self._active: Optional[str] = None
+        self._ops = preset_ops
+        self._data: dict = {}                      # конфиг с нашими правками (могут ждать сохранения)
+        self._base: dict = {}                      # конфиг, как он последним пришёл из файла
+        self._active: Optional[str] = None        # пресет, который сейчас редактируем (вкладка)
+        self._device_active: Optional[str] = None  # пресет, включённый на устройстве
+        self._connected = False
         self._error: Optional[str] = None
         self._views: list[ButtonView] = [ButtonView(n, assigned=False) for n in range(1, BUTTON_COUNT + 1)]
         self._selected = 1
@@ -605,8 +595,14 @@ class ButtonsPage(QWidget):
         cap.setContentsMargins(0, 0, 0, 0)
         self._preset_caption = _label(name="SectionCaption", wrap=True)   # в узком окне — в две строки
         self._device_caption = _label(name="SectionCaption")
+        self._activate_link = QPushButton("Включить этот пресет")
+        self._activate_link.setObjectName("LinkButton")
+        self._activate_link.setCursor(Qt.PointingHandCursor)
+        self._activate_link.setToolTip("Сделать пресет активным на устройстве")
+        self._activate_link.clicked.connect(self._activate_viewed)
         cap.addWidget(self._preset_caption, 1)
         cap.addWidget(self._device_caption, 0, Qt.AlignTop)
+        cap.addWidget(self._activate_link, 0, Qt.AlignTop)
 
         self.grid = DeviceGrid()
         self.grid.selected.connect(self._select)
@@ -668,19 +664,29 @@ class ButtonsPage(QWidget):
     def set_config(self, data: dict, error: Optional[str]) -> None:
         """data — ConfigStore.raw() (последний удачный конфиг), error — ConfigStore.error.
         Вызывается и после нашего же сохранения, и когда config.json поменяли руками."""
+        base, self._base = self._base, data       # что последним приходило из файла (без наших правок)
         if self._pending and data != self._data:
-            # файл поменяли снаружи, пока мы ждали паузы в наборе: побеждает файл
-            self._pending = False
-            self._save_timer.stop()
+            if _without_active(data) == _without_active(base):
+                # пока печатали, переключили пресет (трей, устройство) — правку не теряем,
+                # она сохранится поверх (включённый пресет при сохранении берётся из файла)
+                data = {**self._data, "active_preset": data.get("active_preset")}
+            else:
+                # файл поменяли снаружи, пока мы ждали паузы в наборе: побеждает файл
+                self._pending = False
+                self._save_timer.stop()
         self._data = data
         self._error = error
         presets = data.get("presets") if isinstance(data.get("presets"), dict) else {}
-        self._active = data.get("active_preset") or next(iter(presets), None)
-        if self._active not in presets:
-            self._active = None
+        previous_device = self._device_active
+        self._device_active = preset_logic.active(data)
+        # Смотрели включённый пресет и его переключили (трей, устройство) — переходим за ним;
+        # смотрели другой — остаёмся на нём. Пресет удалили — показываем включённый.
+        if self._active not in presets or self._active == previous_device:
+            self._active = self._device_active
 
         self._refresh_views()
         self._rebuild_tabs(presets)
+        self._update_device_state()
 
         editable = bool(self._active) and not error
         reason = ("В config.json ошибка — исправьте файл, и здесь снова можно будет редактировать. "
@@ -693,13 +699,26 @@ class ButtonsPage(QWidget):
             self._set_status("ok", "Работает по config.json")
 
     def set_connected(self, connected: bool) -> None:
+        self._connected = connected
         if not connected:
             self.grid.clear_pressed()
-        self._device_caption.setText("Устройство подключено" if connected else "Нет связи")
-        self._device_caption.setToolTip("" if connected else "Нажатия на устройстве не видны, пока нет связи")
+        self._update_device_state()
 
     def on_button_event(self, number: int, pressed: bool) -> None:
-        self.grid.set_pressed(number, pressed)
+        # Нажатия относятся к включённому пресету — подсвечиваем, только когда смотрим его.
+        if self._active == self._device_active or not pressed:
+            self.grid.set_pressed(number, pressed)
+
+    def view_preset(self, preset_id: str) -> None:
+        """Показать кнопки пресета (вкладка, «Изменить» в разделе «Пресеты»). Устройство не переключается."""
+        if preset_id not in preset_logic.ids(self._data) or preset_id == self._active:
+            return
+        self.flush()
+        self._active = preset_id
+        self.grid.clear_pressed()
+        self._refresh_views()
+        self._rebuild_tabs(self._data.get("presets", {}))
+        self._update_device_state()
 
     def flush(self) -> None:
         """Сохранить отложенные изменения сейчас (уход из поля, выход из программы)."""
@@ -822,15 +841,54 @@ class ButtonsPage(QWidget):
         for preset_id in presets:
             tab = QPushButton(preset_title(self._data, preset_id))
             tab.setObjectName("Tab")
-            if preset_id == self._active:
+            tab.setCursor(Qt.PointingHandCursor)
+            tab.setProperty("active", preset_id == self._active)
+            if preset_id == self._device_active:   # точка цвета пресета — включён на устройстве
                 tab.setIcon(_dot(preset_color(self._data, preset_id) or theme.ACCENT))
                 tab.setIconSize(QSize(6, 6))
-                tab.setProperty("active", True)
+                tab.setToolTip("Включён на устройстве")
             else:
-                tab.setEnabled(False)
-                tab.setToolTip("Переключение пресетов — этап 4")
+                tab.setToolTip("Показать кнопки пресета (устройство не переключается)")
+            tab.clicked.connect(lambda _=False, pid=preset_id: self.view_preset(pid))
             self._tabs.addWidget(tab)
+        if self._ops is not None:
+            plus = QPushButton()
+            plus.setObjectName("TabPlus")
+            plus.setIcon(icons.icon_from_svg(icons.LINE.format('<path d="M12 5v14M5 12h14"/>'), 14))
+            plus.setIconSize(QSize(14, 14))
+            plus.setCursor(Qt.PointingHandCursor)
+            plus.setToolTip("Новый пресет")
+            plus.setEnabled(not self._error)
+            plus.clicked.connect(self._create_preset)
+            self._tabs.addWidget(plus)
         self._tabs_box.setVisible(bool(presets))
+
+    def _update_device_state(self) -> None:
+        """Подпись справа над превью и доступность «Выполнить сейчас» / «Включить»."""
+        on_device = self._active is not None and self._active == self._device_active
+        if on_device:
+            self._device_caption.setText("Активен на устройстве" if self._connected
+                                         else "Активен · нет связи с устройством")
+        else:
+            self._device_caption.setText("Не активен ·")
+        self._activate_link.setVisible(not on_device and self._active is not None)
+        self._activate_link.setEnabled(not self._error)
+        self.inspector.set_run_allowed(
+            on_device,
+            "Как нажатие на устройстве. Клавиши уйдут в активное окно — сейчас это окно настройки." if on_device
+            else "Пресет не включён — включите его, чтобы проверить кнопку")
+
+    def _activate_viewed(self) -> None:
+        if self._ops is not None and self._active:
+            self.flush()
+            self._ops.activate(self._active, self)
+
+    def _create_preset(self) -> None:
+        if self._ops is not None:
+            self.flush()
+            new_id = self._ops.create(self)
+            if new_id:
+                self.view_preset(new_id)
 
     def _select(self, number: int) -> None:
         self.flush()

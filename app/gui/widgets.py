@@ -1,0 +1,84 @@
+"""Общие мелкие виджеты: кружок цвета, модальное окно с затемнением."""
+
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QDialog, QFrame, QWidget
+
+from gui import theme
+
+BACKDROP = QColor(6, 7, 9, 188)
+
+
+class Swatch(QWidget):
+    """Кружок цвета; выбранный — с белой обводкой."""
+
+    clicked = Signal(str)
+
+    def __init__(self, color: str):
+        super().__init__()
+        self.color = color
+        self.checked = False
+        self.setFixedSize(30, 30)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def set_checked(self, checked: bool) -> None:
+        self.checked = checked
+        self.update()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.LeftButton and self.isEnabled():
+            self.clicked.emit(self.color)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if self.checked:
+            p.setPen(QPen(QColor(theme.TEXT), 2))
+            p.setBrush(Qt.NoBrush)
+            p.drawEllipse(QRectF(1, 1, 28, 28))
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self.color) if self.isEnabled() else QColor(self.color).darker(170))
+        p.drawEllipse(QPointF(15, 15), 11, 11)
+        p.end()
+
+
+class ModalOverlay(QDialog):
+    """Модальное окно поверх главного: затемняет его клиентскую область, карточка — по центру.
+    Клик по затемнению мимо карточки или Esc — закрыть. Содержимое кладётся в self.card."""
+
+    def __init__(self, parent: QWidget, card_size: QSize):
+        """card_size — желаемый размер карточки; высота 0 — по содержимому."""
+        super().__init__(parent)
+        self.setWindowFlags(Qt.Dialog | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground)
+        self.setModal(True)
+        self._card_size = card_size
+
+        window = parent.window()
+        central = window.centralWidget() if hasattr(window, "centralWidget") else window
+        self.setGeometry(QRect(central.mapToGlobal(central.rect().topLeft()), central.size()))
+
+        self.card = QFrame(self)
+        self.card.setObjectName("PickerCard")
+
+    def resizeEvent(self, event) -> None:
+        self._place_card()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._place_card()
+
+    def _place_card(self) -> None:
+        width = min(self._card_size.width(), self.width() - 48)
+        wanted = self._card_size.height() or self.card.sizeHint().height()
+        height = min(wanted, self.height() - 48)
+        self.card.setGeometry((self.width() - width) // 2, (self.height() - height) // 2, width, height)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = QPainter(self)
+        p.fillRect(self.rect(), BACKDROP)
+        p.end()
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if not self.card.geometry().contains(event.position().toPoint()):
+            self.reject()

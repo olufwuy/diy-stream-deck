@@ -1,0 +1,365 @@
+"""Раздел «Пресеты»: карточки с мини-раскладкой, «Включить», меню ⋯, новый пресет; справа — «Как переключать».
+
+Макет — docs/design/source/3 · Пресеты.pdf, разметка — Presets.dc.html.
+Порядок пресетов (по нему пойдёт «Следующий пресет») меняется пунктами меню ⋯ «Левее / Правее».
+Импорт/экспорт и печать вставок — этап 6 и позже.
+"""
+
+from typing import Optional
+
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
+                               QVBoxLayout, QWidget)
+
+import presets
+from config import BUTTON_COUNT
+from gui import icons, theme
+from gui.describe import describe
+from gui.preset_ops import PresetOps
+
+CARD_MIN_WIDTH = 220
+GRID_GAP = 14
+PANEL_WIDTH = 360
+
+MORE_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">'
+            '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>')
+PLUS_SVG = icons.LINE.format('<path d="M12 5v14M5 12h14"/>')
+
+STRIP_EMPTY = "#2A2E34"       # кнопка не назначена
+STRIP_NO_COLOR = "#4A505A"    # назначена, но без цвета
+
+
+def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
+    label = QLabel(text)
+    if name:
+        label.setObjectName(name)
+    label.setWordWrap(wrap)
+    return label
+
+
+def _menu(parent: QWidget):
+    from PySide6.QtWidgets import QMenu
+    menu = QMenu(parent)
+    menu.setWindowFlags(menu.windowFlags() | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+    menu.setAttribute(Qt.WA_TranslucentBackground)
+    return menu
+
+
+class MiniGrid(QWidget):
+    """Мини-раскладка 2×4: плитки с полоской цвета."""
+
+    PAD, GAP = 10, 6
+
+    def __init__(self, strips: list[str]):
+        super().__init__()
+        self._strips = strips
+        policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        tile = (width - 2 * self.PAD - 3 * self.GAP) / 4
+        return int(2 * self.PAD + 2 * tile + self.GAP)
+
+    def sizeHint(self) -> QSize:
+        return QSize(200, self.heightForWidth(200))
+
+    def resizeEvent(self, event) -> None:
+        # Раскладка карточки не всегда спрашивает heightForWidth — держим квадратные плитки сами.
+        height = self.heightForWidth(self.width())
+        if self.height() != height:
+            self.setFixedHeight(height)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.BG_SIDEBAR))
+        p.drawRoundedRect(QRectF(self.rect()), 10, 10)
+        tile = (self.width() - 2 * self.PAD - 3 * self.GAP) / 4
+        for i, strip in enumerate(self._strips):
+            row, col = divmod(i, 4)
+            rect = QRectF(self.PAD + col * (tile + self.GAP), self.PAD + row * (tile + self.GAP), tile, tile)
+            p.setPen(QPen(QColor("#262A2F"), 1))
+            p.setBrush(QColor(theme.BG_SELECTED))
+            p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(strip))
+            p.drawRoundedRect(QRectF(rect.center().x() - 6, rect.bottom() - 7, 12, 2), 1, 1)
+        p.end()
+
+
+class Toggle(QWidget):
+    """Переключатель как в макете (здесь только показывает состояние)."""
+
+    def __init__(self, on: bool):
+        super().__init__()
+        self._on = on
+        self.setFixedSize(40, 24)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(theme.ACCENT if self._on else "#33383F"))
+        p.drawRoundedRect(QRectF(0, 0, 40, 24), 12, 12)
+        p.setBrush(QColor(theme.TEXT))
+        p.drawEllipse(QRectF(19 if self._on else 3, 3, 18, 18))
+        p.end()
+
+
+class PresetCard(QFrame):
+    def __init__(self, page: "PresetsPage", data: dict, preset_id: str, active: bool, index: int, total: int):
+        super().__init__()
+        self.setObjectName("PresetCard")
+        self.setProperty("active", active)
+        self.setMinimumWidth(CARD_MIN_WIDTH)
+        ops = page.ops
+        name = presets.title(data, preset_id)
+
+        dot = QLabel()
+        dot.setFixedSize(10, 10)
+        dot.setStyleSheet(f"background: {presets.color(data, preset_id) or theme.ACCENT}; border-radius: 5px;")
+        more = QPushButton()
+        more.setObjectName("MoreButton")
+        more.setIcon(icons.icon_from_svg(MORE_SVG, 16))
+        more.setIconSize(QSize(16, 16))
+        more.setCursor(Qt.PointingHandCursor)
+        more.setToolTip("Действия с пресетом")
+
+        def show_menu() -> None:
+            menu = _menu(self)
+            menu.addAction("Название и цвет…", lambda: ops.edit(page, preset_id))
+            menu.addAction("Дублировать", lambda: ops.duplicate(preset_id, page))
+            left = menu.addAction("Левее", lambda: ops.move(preset_id, -1, page))
+            left.setEnabled(index > 0)
+            right = menu.addAction("Правее", lambda: ops.move(preset_id, 1, page))
+            right.setEnabled(index < total - 1)
+            menu.addSeparator()
+            delete = menu.addAction("Удалить…", lambda: ops.delete(page, preset_id))
+            delete.setEnabled(total > 1)
+            menu.exec(more.mapToGlobal(more.rect().bottomLeft()))
+
+        more.clicked.connect(show_menu)
+
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        head.addWidget(dot)
+        title = _label(name, "PresetName")
+        title.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)   # длинное имя не раздувает карточку
+        title.setToolTip(name)
+        head.addWidget(title, 1)
+        if active:
+            head.addWidget(_label("Активен", "ActiveChip"))
+        head.addWidget(more)
+
+        buttons = data["presets"].get(preset_id, {})
+        views = [describe(n, buttons.get(str(n))) for n in range(1, BUTTON_COUNT + 1)]
+        strips = [v.color or (STRIP_NO_COLOR if v.assigned else STRIP_EMPTY) for v in views]
+        assigned = [v for v in views if v.assigned]
+        categories = list(dict.fromkeys(v.category for v in assigned if v.category))
+        meta = f"{len(assigned)} из {BUTTON_COUNT} кнопок" + (" · " + ", ".join(categories) if categories else "")
+
+        edit = QPushButton("Изменить")
+        edit.setObjectName("CardButton")
+        edit.setCursor(Qt.PointingHandCursor)
+        edit.setToolTip("Открыть кнопки этого пресета (устройство не переключается)")
+        edit.clicked.connect(lambda: page.edit_requested.emit(preset_id))
+        activate = QPushButton("Включён" if active else "Включить")
+        activate.setObjectName("ActivateButton")
+        activate.setProperty("active", active)
+        activate.setEnabled(not active)
+        activate.setCursor(Qt.PointingHandCursor)
+        activate.clicked.connect(lambda: ops.activate(preset_id, page))
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addWidget(edit, 1)
+        row.addWidget(activate, 1)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 16, 16, 16)
+        layout.setSpacing(14)
+        layout.addLayout(head)
+        layout.addWidget(MiniGrid(strips))
+        layout.addWidget(_label(meta, "Caption", wrap=True))
+        layout.addLayout(row)
+
+
+class NewPresetCard(QPushButton):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("NewPresetCard")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMinimumSize(CARD_MIN_WIDTH, 140)
+        icon = QLabel()
+        icon.setPixmap(icons.render_svg(PLUS_SVG, 22, theme.TEXT_2))
+        icon.setAlignment(Qt.AlignCenter)
+        layout = QVBoxLayout(self)
+        layout.setSpacing(6)
+        layout.addStretch()
+        for widget in (icon, _label("Новый пресет", "NewPresetTitle"), _label("пустой или копия текущего", "Caption")):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+            if isinstance(widget, QLabel):
+                widget.setAlignment(Qt.AlignCenter)
+            layout.addWidget(widget)
+        layout.addStretch()
+
+
+class WayCard(QFrame):
+    """Способ переключения: название, описание, переключатель или пометка «позже»."""
+
+    def __init__(self, name: str, desc: str, on: Optional[bool], badge: str = ""):
+        super().__init__()
+        self.setObjectName("WayCard")
+        text = QVBoxLayout()
+        text.setSpacing(4)
+        text.addWidget(_label(name, "WayName"))
+        text.addWidget(_label(desc, "WayDesc", wrap=True))
+        row = QHBoxLayout(self)
+        row.setContentsMargins(14, 14, 14, 14)
+        row.setSpacing(14)
+        row.addLayout(text, 1)
+        if on is not None:
+            row.addWidget(Toggle(on), 0, Qt.AlignTop)
+        if badge:
+            row.addWidget(_label(badge, "PickerSoon"), 0, Qt.AlignTop)
+
+
+class PresetsPage(QWidget):
+    edit_requested = Signal(str)    # показать кнопки пресета на экране «Кнопки»
+
+    def __init__(self, ops: PresetOps):
+        super().__init__()
+        self.ops = ops
+        self._data: dict = {}
+        self._cards: list[QWidget] = []
+        self._columns = 0
+
+        # --- шапка ---
+        header = QWidget()
+        header.setObjectName("PageHeader")
+        header.setAttribute(Qt.WA_StyledBackground)
+        header.setFixedHeight(77)
+        self._new = QPushButton("Новый пресет")
+        self._new.setObjectName("PrimaryButton")
+        self._new.setCursor(Qt.PointingHandCursor)
+        self._new.clicked.connect(lambda: ops.create(self))
+        head = QHBoxLayout(header)
+        head.setContentsMargins(28, 18, 28, 18)
+        head.addWidget(_label("Пресеты", "PageTitle"))
+        head.addStretch()
+        head.addWidget(self._new)
+
+        # --- карточки ---
+        self._banner = _label(name="Banner", wrap=True)
+        self._banner.hide()
+        self._grid = QGridLayout()
+        self._grid.setSpacing(GRID_GAP)
+        self._grid.setAlignment(Qt.AlignTop)
+        list_panel = QWidget()
+        list_panel.setObjectName("PresetsList")
+        lp = QVBoxLayout(list_panel)
+        lp.setContentsMargins(28, 24, 28, 24)
+        lp.setSpacing(12)
+        lp.addWidget(self._banner)
+        lp.addWidget(_label("Порядок карточек — порядок переключения «Следующий пресет». "
+                            "Менять — в меню ⋯ на карточке.", "Caption", wrap=True))
+        lp.addLayout(self._grid)
+        lp.addStretch()
+        self._scroll = QScrollArea()
+        self._scroll.setObjectName("PresetsScroll")
+        self._scroll.setWidget(list_panel)
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        # --- как переключать ---
+        panel = QWidget()
+        panel.setObjectName("Inspector")
+        panel.setAttribute(Qt.WA_StyledBackground)
+        pl = QVBoxLayout(panel)
+        pl.setContentsMargins(24, 22, 24, 22)
+        pl.setSpacing(16)
+        intro = QVBoxLayout()
+        intro.setSpacing(4)
+        intro.addWidget(_label("Как переключать", "PanelTitle"))
+        intro.addWidget(_label("Можно будет включить несколько способов сразу", "Caption"))
+        pl.addLayout(intro)
+        pl.addWidget(WayCard("Из программы и трея",
+                             "Всегда доступно: вкладки на экране «Кнопки», «Включить» здесь и меню в трее", True))
+        pl.addWidget(WayCard("Кнопкой на устройстве",
+                             "Действия «Следующий пресет» и «Переключить на пресет» для кнопки", None, "скоро"))
+        pl.addWidget(WayCard("Горячей клавишей на ПК", "Ctrl+Alt+1, 2, 3 — по порядку пресетов", None, "позже"))
+        pl.addWidget(WayCard("По активной программе",
+                             "Пресет включается сам, когда открыта нужная программа", None, "позже"))
+        pl.addStretch()
+        panel_scroll = QScrollArea()
+        panel_scroll.setObjectName("InspectorScroll")
+        panel_scroll.setWidget(panel)
+        panel_scroll.setWidgetResizable(True)
+        panel_scroll.setFrameShape(QFrame.NoFrame)
+        panel_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        panel_scroll.setFixedWidth(PANEL_WIDTH)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._scroll, 1)
+        body.addWidget(panel_scroll)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(header)
+        layout.addLayout(body, 1)
+
+    # --- данные ---
+
+    def set_config(self, data: dict, error: Optional[str]) -> None:
+        self._data = data
+        editable = bool(presets.ids(data)) and not error
+        self._new.setEnabled(editable)
+        self._banner.setText("В config.json ошибка — исправьте файл, и пресеты снова можно будет менять."
+                             if error else "")
+        self._banner.setVisible(bool(error))
+
+        for card in self._cards:
+            card.hide()
+            card.deleteLater()
+        self._cards = []
+        order = presets.ids(data)
+        current = presets.active(data)
+        for index, preset_id in enumerate(order):
+            card = PresetCard(self, data, preset_id, preset_id == current, index, len(order))
+            card.setEnabled(editable)
+            self._cards.append(card)
+        new_card = NewPresetCard()
+        new_card.setEnabled(editable)
+        new_card.clicked.connect(lambda: self.ops.create(self))
+        self._cards.append(new_card)
+        self._columns = 0
+        self._reflow()
+
+    # --- раскладка карточек по ширине ---
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        # Ширина области прокрутки обновится уже после этого события — считаем колонки чуть позже.
+        QTimer.singleShot(0, self._reflow)
+
+    def _reflow(self) -> None:
+        available = self._scroll.viewport().width() - 56   # поля 28 + 28
+        columns = max(1, min(4, (available + GRID_GAP) // (CARD_MIN_WIDTH + GRID_GAP)))
+        if columns == self._columns and self._grid.count() == len(self._cards):
+            return
+        self._columns = columns
+        while self._grid.count():
+            self._grid.takeAt(0)
+        for i, card in enumerate(self._cards):
+            self._grid.addWidget(card, i // columns, i % columns)
+        for c in range(4):
+            self._grid.setColumnStretch(c, 1 if c < columns else 0)
