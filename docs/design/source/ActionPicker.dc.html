@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Выбор действия</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111214}
+a{color:#8EA6FF}a:hover{color:#B4C4FF}
+</style>
+</helmet>
+<div style="position: relative; min-height: 820px; background: #111214; font-family: Inter, system-ui, sans-serif; font-size: 14px; color: #ECEDEF">
+<dc-import name="Main" hint-size="100%,820px"></dc-import>
+<div style="position: absolute; inset: 0; background: rgba(6,7,9,.74); display: flex; align-items: center; justify-content: center; padding: 24px; box-sizing: border-box">
+
+<div role="dialog" aria-modal="true" aria-label="Выбор действия" style="width: 820px; max-width: 100%; max-height: 100%; box-sizing: border-box; display: flex; flex-direction: column; border-radius: 16px; background: #15171A; border: 1px solid #2A2E34; box-shadow: 0 40px 100px -20px rgba(0,0,0,.8); overflow: hidden">
+
+<div style="display: flex; align-items: center; gap: 12px; padding: 18px 20px; border-bottom: 1px solid #22252A">
+<div style="display: flex; flex-direction: column; gap: 2px; flex-grow: 1"><span style="font-size: 16px; font-weight: 600">Выбор действия</span><span style="font-size: 12px; color: #7D848E">Кнопка 2 · пресет «Стрим»</span></div>
+<a href="Main.dc.html" aria-label="Закрыть" style="width: 36px; height: 36px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #A2A8B1"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 1l12 12M13 1 1 13" stroke="currentColor" stroke-width="1.6"></path></svg></a>
+</div>
+
+<div style="padding: 14px 20px; border-bottom: 1px solid #22252A">
+<label style="display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border-radius: 10px; background: #0E0F11; border: 1px solid #262A2F; color: #7D848E">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="m16 16 4.5 4.5"></path></svg>
+<input type="search" placeholder="Поиск: сцена, Spotify, Alt+Tab…" aria-label="Поиск действия" style="flex-grow: 1; height: 36px; border: 0; background: transparent; color: #ECEDEF; font: 14px Inter, sans-serif; outline: none">
+</label>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; min-height: 380px">
+<div role="tablist" aria-label="Категории" style="flex: 1 1 200px; box-sizing: border-box; padding: 10px; border-right: 1px solid #22252A; display: flex; flex-direction: column; gap: 2px">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="7">
+<button type="button" role="tab" aria-selected="{{c.on}}" onClick="{{c.pick}}" style="display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 12px; border: 0; border-radius: 8px; background: {{c.bg}}; color: {{c.fg}}; font: 14px Inter, sans-serif; text-align: left; cursor: pointer">
+<span>{{c.name}}</span><span style="font-size: 12px; color: #7D848E">{{c.count}}</span>
+</button>
+</sc-for>
+</div>
+
+<div role="tabpanel" style="flex: 999 1 380px; min-width: 0; box-sizing: border-box; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #7D848E; padding: 0 4px 4px">{{hint}}</span>
+<sc-for list="{{acts}}" as="a" hint-placeholder-count="4">
+<button type="button" onClick="{{a.pick}}" aria-pressed="{{a.on}}" style="display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 10px; border: 1px solid {{a.border}}; background: {{a.bg}}; color: #ECEDEF; font-family: inherit; text-align: left; cursor: pointer">
+<span style="display: flex; flex-direction: column; gap: 3px; flex-grow: 1"><span style="font-size: 14px; font-weight: 500">{{a.name}}</span><span style="font-size: 12px; color: #A2A8B1">{{a.desc}}</span></span>
+<sc-if value="{{a.key}}" hint-placeholder-val="{{ false }}"><span style="font: 500 10px 'JetBrains Mono', monospace; color: #A2A8B1; border: 1px solid #33383F; border-radius: 4px; padding: 2px 5px">KEY</span></sc-if>
+</button>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 20px; border-top: 1px solid #22252A">
+<span style="display: flex; align-items: center; gap: 6px; font-size: 12px; color: #7D848E; flex-grow: 1"><span style="font: 500 9px 'JetBrains Mono', monospace; border: 1px solid #33383F; border-radius: 4px; padding: 1px 4px">KEY</span>записывается в устройство и работает без программы</span>
+<a href="Main.dc.html" style="height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid #2B2F35; color: #ECEDEF; text-decoration: none; display: flex; align-items: center; font-size: 13px">Отмена</a>
+<a href="Main.dc.html" style="height: 38px; padding: 0 18px; border-radius: 10px; background: #8EA6FF; color: #0F1012; text-decoration: none; display: flex; align-items: center; font-size: 13px; font-weight: 600">Выбрать</a>
+</div>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+const CATS = [
+  { id: 'kb', name: 'Клавиатура', hint: 'Нажатие клавиш как на обычной клавиатуре', acts: [
+    ['Клавиша', 'Любая клавиша, например F13', 1], ['Комбинация клавиш', 'Например Alt+Tab, Ctrl+Shift+M', 1],
+    ['Медиаклавиша', 'Пауза, громкость, следующий трек — для всей системы', 1], ['Текстовый макрос', 'Вставить заранее заданный текст', 0]] },
+  { id: 'media', name: 'Медиа', hint: 'Управление плеером в конкретном приложении — даже если играют несколько', acts: [
+    ['Пауза / воспроизведение', 'В выбранном приложении: Spotify, браузер…', 0], ['Следующий трек', 'В выбранном приложении', 0], ['Предыдущий трек', 'В выбранном приложении', 0]] },
+  { id: 'audio', name: 'Звук', hint: 'Громкость и мьют отдельно для каждого приложения', acts: [
+    ['Мьют микрофона', 'Устройство ввода Windows, с обратной связью', 0], ['Мьют приложения', 'Например браузер или игра', 0], ['Громкость приложения', 'Шаг вверх или вниз', 0]] },
+  { id: 'obs', name: 'OBS', hint: 'Через obs-websocket — со статусом для подсветки', acts: [
+    ['Старт / стоп стрима', 'С подтверждением двойным нажатием', 0], ['Старт / стоп записи', '', 0], ['Переключить сцену', 'Выбор из сцен OBS', 0], ['Мьют источника', 'Микрофон, звук рабочего стола…', 0]] },
+  { id: 'discord', name: 'Discord', hint: 'Через горячие клавиши, назначенные в самом Discord', acts: [
+    ['Заглушить микрофон', 'Горячая клавиша из настроек Discord', 1], ['Отключить звук', 'Горячая клавиша из настроек Discord', 1]] },
+  { id: 'svc', name: 'Сервисы', hint: 'Сторонние сервисы — возможности зависят от их API', acts: [
+    ['DonationAlerts', 'Действия появятся после подключения в «Интеграциях»', 0], ['HTTP-запрос', 'Отправить запрос на адрес любого сервиса с API', 0]] },
+  { id: 'sys', name: 'Система', hint: 'Программы, ссылки и пресеты', acts: [
+    ['Запустить программу', 'Путь к .exe и аргументы', 0], ['Открыть ссылку или папку', '', 0], ['Переключить на пресет', 'Конкретный пресет', 0], ['Следующий пресет', 'По кругу', 0]] }
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { cat: 'kb', act: 'Комбинация клавиш' }; }
+  renderVals() {
+    const s = this.state || {};
+    const cur = CATS.find((c) => c.id === (s.cat || 'kb'));
+    return {
+      hint: cur.hint,
+      cats: CATS.map((c) => ({
+        name: c.name, count: c.acts.length, on: c.id === cur.id ? 'true' : 'false',
+        bg: c.id === cur.id ? '#22262C' : 'transparent', fg: c.id === cur.id ? '#ECEDEF' : '#A2A8B1',
+        pick: () => this.setState({ cat: c.id })
+      })),
+      acts: cur.acts.map(([name, desc, key]) => ({
+        name, desc: desc || 'Без параметров', key: !!key, on: name === s.act ? 'true' : 'false',
+        bg: name === s.act ? '#1C2130' : '#1A1D21', border: name === s.act ? '#8EA6FF' : '#262A2F',
+        pick: () => this.setState({ act: name })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

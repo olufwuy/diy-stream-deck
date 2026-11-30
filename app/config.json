@@ -1,0 +1,15 @@
+{
+  "active_preset": "default",
+  "presets": {
+    "default": {
+      "1": { "action": "key", "keys": "a",           "label": "буква (проверка в Блокноте)" },
+      "2": { "action": "key", "keys": "shift+a",     "label": "заглавная" },
+      "3": { "action": "key", "keys": "ctrl+a",      "label": "выделить всё" },
+      "4": { "action": "key", "keys": "backspace",   "label": "стереть" },
+      "5": { "action": "key", "keys": "f13",         "label": "невидимая клавиша для горячих клавиш OBS/Discord" },
+      "6": { "action": "key", "keys": "volume_mute", "label": "звук вкл/выкл" },
+      "7": { "action": "media", "app": "comet",   "command": "play_pause", "label": "браузер пауза" },
+      "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify пауза" }
+    }
+  }
+}

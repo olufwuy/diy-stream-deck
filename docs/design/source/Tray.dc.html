@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Меню в трее и уведомления</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0B0C}
+</style>
+</helmet>
+<div style="width: 760px; height: 560px; box-sizing: border-box; padding: 40px; background: #0A0B0C; color: #ECEDEF; font-family: Inter, system-ui, sans-serif; font-size: 14px; display: flex; gap: 40px">
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 12px; color: #7D848E">Правый клик по иконке в трее</span>
+<div role="menu" aria-label="Меню Стримдека" style="width: 280px; padding: 6px; border-radius: 12px; background: #17191C; border: 1px solid #2A2E34; box-shadow: 0 24px 60px -20px rgba(0,0,0,.8); display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; gap: 3px; padding: 10px 12px 12px; border-bottom: 1px solid #23262B; margin-bottom: 6px">
+<span style="font-weight: 600">Стримдек</span>
+<span style="display: flex; align-items: center; gap: 7px; font-size: 12px; color: #A2A8B1"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 4px; background: #5BD08A"></span>Подключено · <span style="font-family: 'JetBrains Mono', monospace">COM5</span></span>
+</div>
+<span style="padding: 6px 12px 4px; font-size: 11px; color: #7D848E">Пресет</span>
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+<button type="button" role="menuitemradio" aria-checked="{{p.on}}" onClick="{{p.pick}}" style="display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border: 0; border-radius: 7px; background: {{p.bg}}; color: #ECEDEF; font: 14px Inter, sans-serif; text-align: left; cursor: pointer">
+<span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: {{p.color}}"></span>
+<span style="flex-grow: 1">{{p.name}}</span>
+<sc-if value="{{p.active}}" hint-placeholder-val="{{ false }}"><svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3 3 7-7" fill="none" stroke="#8EA6FF" stroke-width="1.8"></path></svg></sc-if>
+</button>
+</sc-for>
+<div style="height: 1px; background: #23262B; margin: 6px 0"></div>
+<button type="button" role="menuitem" style="display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: #ECEDEF; font: 14px Inter, sans-serif">Открыть настройку<span style="font: 11px 'JetBrains Mono', monospace; color: #7D848E">Ctrl+Alt+D</span></button>
+<button type="button" role="menuitem" style="display: flex; align-items: center; height: 36px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: #ECEDEF; font: 14px Inter, sans-serif">Переподключить устройство</button>
+<div style="height: 1px; background: #23262B; margin: 6px 0"></div>
+<button type="button" role="menuitem" style="display: flex; align-items: center; height: 36px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: #A2A8B1; font: 14px Inter, sans-serif">Выход</button>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px; flex-grow: 1">
+<span style="font-size: 12px; color: #7D848E">Уведомления</span>
+
+<div role="status" style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #17191C; border: 1px solid #2A2E34">
+<span aria-hidden="true" style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: #1C2A33; display: flex; align-items: center; justify-content: center"><span style="width: 10px; height: 10px; border-radius: 5px; background: #5CC8F0"></span></span>
+<div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">Пресет «Работа»</span><span style="font-size: 13px; color: #A2A8B1">Включён автоматически: открыт Code.exe</span></div>
+</div>
+
+<div role="status" style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #17191C; border: 1px solid #2A2E34">
+<span aria-hidden="true" style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: #33292A; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FF9B9B" stroke-width="1.8"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4M3 3l18 18"></path></svg></span>
+<div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">Нет связи с устройством</span><span style="font-size: 13px; line-height: 1.5; color: #A2A8B1">Переподключаюсь… Проверьте USB-кабель.</span></div>
+</div>
+
+<div role="status" style="display: flex; gap: 12px; padding: 14px 16px; border-radius: 12px; background: #17191C; border: 1px solid #2A2E34">
+<span aria-hidden="true" style="width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; background: #33301F; display: flex; align-items: center; justify-content: center; font: 600 10px Inter, sans-serif; color: #F5B84B">OBS</span>
+<div style="display: flex; flex-direction: column; gap: 8px; flex-grow: 1">
+<div style="display: flex; flex-direction: column; gap: 3px"><span style="font-weight: 600">OBS не отвечает</span><span style="font-size: 13px; color: #A2A8B1">Кнопки OBS пока не работают</span></div>
+<div style="display: flex; gap: 8px"><button type="button" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: #252930; color: #ECEDEF; font: 500 12px Inter, sans-serif">Повторить</button><button type="button" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: transparent; color: #A2A8B1; font: 12px Inter, sans-serif">Настроить</button></div>
+</div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":560}}'>
+const P = [['stream', 'Стрим', '#8EA6FF'], ['work', 'Работа', '#5CC8F0'], ['games', 'Игры', '#F5B84B']];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { active: 'stream' }; }
+  renderVals() {
+    const a = (this.state && this.state.active) || 'stream';
+    return {
+      presets: P.map(([id, name, color]) => ({
+        name, color, active: id === a, on: id === a ? 'true' : 'false',
+        bg: id === a ? '#1F2328' : 'transparent',
+        pick: () => this.setState({ active: id })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

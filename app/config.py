@@ -1,0 +1,173 @@
+"""config.json: пресеты и действия кнопок.
+
+Формат:
+{
+  "active_preset": "default",
+  "presets": {
+    "default": {
+      "1": { "action": "key",   "keys": "ctrl+shift+m", "label": "Мьют" },
+      "3": { "action": "media", "app": "Spotify", "command": "play_pause" }
+    }
+  }
+}
+Номера кнопок 1..8, "label" — необязательная подпись для себя.
+"""
+
+import json
+import logging
+import os
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional, Union
+
+import keys
+
+CONFIG_PATH = Path(__file__).with_name("config.json")
+
+BUTTON_COUNT = 8
+MEDIA_COMMANDS = ("play_pause", "play", "pause", "next", "prev")
+
+log = logging.getLogger("config")
+
+
+class ConfigError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class KeyAction:
+    keys: str                  # как написано в конфиге, для логов
+    vks: tuple[int, ...]       # разобранные коды клавиш
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class MediaAction:
+    app: str
+    command: str
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction]
+
+
+@dataclass
+class Config:
+    active_preset: str = ""
+    buttons: dict[int, Action] = field(default_factory=dict)   # кнопки активного пресета
+    presets: list[str] = field(default_factory=list)
+
+
+def _parse_action(where: str, raw) -> Action:
+    if not isinstance(raw, dict):
+        raise ConfigError(f"{where}: ожидался объект {{...}}")
+    kind = raw.get("action")
+    label = str(raw.get("label", ""))
+    if kind == "key":
+        text = raw.get("keys")
+        try:
+            return KeyAction(keys=text, vks=keys.parse_keys(text), label=label)
+        except ValueError as exc:
+            raise ConfigError(f"{where}: {exc}") from None
+    if kind == "media":
+        app, command = raw.get("app"), raw.get("command")
+        if not isinstance(app, str) or not app.strip():
+            raise ConfigError(f"{where}: не указано приложение \"app\"")
+        if command not in MEDIA_COMMANDS:
+            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(MEDIA_COMMANDS)}")
+        return MediaAction(app=app.strip(), command=command, label=label)
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media)")
+
+
+def parse_config(data) -> Config:
+    if not isinstance(data, dict):
+        raise ConfigError("корень конфига должен быть объектом {...}")
+    presets = data.get("presets")
+    if not isinstance(presets, dict) or not presets:
+        raise ConfigError("нет раздела \"presets\" или он пустой")
+    active = data.get("active_preset", next(iter(presets)))
+    if active not in presets:
+        raise ConfigError(f"active_preset {active!r} не найден среди пресетов: {', '.join(presets)}")
+
+    # Проверяем все пресеты, а не только активный, — чтобы ошибка не всплыла при переключении.
+    parsed: dict[str, dict[int, Action]] = {}
+    for name, buttons in presets.items():
+        if not isinstance(buttons, dict):
+            raise ConfigError(f"пресет {name!r}: ожидался объект {{...}}")
+        parsed[name] = {}
+        for key, raw in buttons.items():
+            if not (key.isdigit() and 1 <= int(key) <= BUTTON_COUNT):
+                raise ConfigError(f"пресет {name!r}: кнопка {key!r} — номер должен быть от 1 до {BUTTON_COUNT}")
+            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw)
+
+    return Config(active_preset=active, buttons=parsed[active], presets=list(presets))
+
+
+def load_config(path: Path = CONFIG_PATH) -> Config:
+    try:
+        # utf-8-sig: Блокнот иногда сохраняет с BOM
+        text = path.read_text(encoding="utf-8-sig")
+    except OSError as exc:
+        raise ConfigError(f"не удалось прочитать {path}: {exc}") from None
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ConfigError(f"ошибка JSON в строке {exc.lineno}, столбце {exc.colno}: {exc.msg}") from None
+    return parse_config(data)
+
+
+class ConfigStore:
+    """Держит текущий конфиг и сам перечитывает файл, если тот изменился.
+
+    Если в новом файле ошибка — пишет её в лог и продолжает работать со старым.
+    """
+
+    def __init__(self, path: Path = CONFIG_PATH):
+        self.path = path
+        self._lock = threading.Lock()
+        self._config = Config()
+        self._mtime: Optional[float] = None
+        self.error: Optional[str] = None   # текст ошибки последней загрузки, None — всё ок
+        self.on_change: Optional[Callable[[], None]] = None   # вызывается после каждого перечитывания
+        self.reload()
+
+    def _file_mtime(self) -> Optional[float]:
+        try:
+            return os.stat(self.path).st_mtime
+        except OSError:
+            return None
+
+    def reload(self) -> bool:
+        """Перечитать файл. True — успешно."""
+        ok = self._reload()
+        if self.on_change:
+            self.on_change()
+        return ok
+
+    def check_changed(self) -> None:
+        """Перечитать, если файл изменился (для периодической проверки)."""
+        if self._file_mtime() != self._mtime:
+            self.reload()
+
+    def _reload(self) -> bool:
+        with self._lock:
+            self._mtime = self._file_mtime()
+            try:
+                self._config = load_config(self.path)
+            except ConfigError as exc:
+                self.error = str(exc)
+                if self._config.presets:
+                    log.error("config.json: %s — работаю с прежними настройками", exc)
+                else:
+                    log.error("config.json: %s — кнопки не назначены, пока не исправишь файл", exc)
+                return False
+            self.error = None
+            log.info("Конфиг загружен: пресет %r, назначено кнопок: %d",
+                     self._config.active_preset, len(self._config.buttons))
+            return True
+
+    def get(self) -> Config:
+        self.check_changed()
+        with self._lock:
+            return self._config

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Кнопки — редактор раскладки</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111214}
+a{color:#8EA6FF}a:hover{color:#B4C4FF}
+input:focus,button:focus-visible,a:focus-visible{outline:2px solid #8EA6FF;outline-offset:2px}
+</style>
+</helmet>
+<div style="min-height: 820px; display: flex; flex-direction: column; background: #111214; color: #ECEDEF; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+<div style="height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 14px; background: #0C0D0F; border-bottom: 1px solid #1E2125">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #A2A8B1">
+<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#8EA6FF"></rect><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#3A3F47"></rect><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#3A3F47"></rect><rect x="9" y="9" width="6" height="6" rx="1.5" fill="#3A3F47"></rect></svg>
+Стримдек
+</div>
+<div style="display: flex">
+<button type="button" aria-label="Свернуть" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor"></path></svg></button>
+<button type="button" aria-label="Развернуть" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"></rect></svg></button>
+<button type="button" aria-label="Закрыть в трей" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor"></path></svg></button>
+</div>
+</div>
+
+<div style="flex-grow: 1; display: flex; flex-wrap: wrap">
+
+<nav aria-label="Разделы" style="flex: 1 1 210px; box-sizing: border-box; padding: 16px 12px; background: #0C0D0F; border-right: 1px solid #1E2125; display: flex; flex-direction: column; gap: 2px">
+<a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; background: #1C1F24; color: #ECEDEF; text-decoration: none; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>Кнопки</a>
+<a href="Presets.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"></path><path d="m3 13 9 5 9-5"></path></svg>Пресеты</a>
+<a href="Integrations.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"></path></svg>Интеграции</a>
+<a href="Device.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path></svg>Устройство</a>
+<a href="Settings.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Настройки</a>
+<div style="flex-grow: 1; min-height: 16px"></div>
+<a href="Device.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid #22252A; text-decoration: none; color: #ECEDEF">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #5BD08A"></span>Подключено</span>
+<span style="font-size: 12px; color: #7D848E; font-family: 'JetBrains Mono', monospace">Pico · COM5</span>
+</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid #1E2125">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600">Кнопки</h1>
+<div style="display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: #0C0D0F; border: 1px solid #1E2125">
+<button type="button" aria-pressed="true" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: #1F2328; color: #ECEDEF; font: 500 13px Inter, sans-serif; display: flex; align-items: center; gap: 8px"><span aria-hidden="true" style="width: 6px; height: 6px; border-radius: 3px; background: #8EA6FF"></span>Стрим</button>
+<button type="button" aria-pressed="false" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: transparent; color: #A2A8B1; font: 13px Inter, sans-serif">Работа</button>
+<button type="button" aria-pressed="false" style="height: 30px; padding: 0 12px; border-radius: 7px; border: 0; background: transparent; color: #A2A8B1; font: 13px Inter, sans-serif">Игры</button>
+<a href="Presets.dc.html" aria-label="Новый пресет" style="width: 30px; height: 30px; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: #A2A8B1"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.6"></path></svg></a>
+</div>
+<div style="flex-grow: 1"></div>
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #A2A8B1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.5 3 3 7-7" fill="none" stroke="#5BD08A" stroke-width="1.8"></path></svg>Записано в устройство</span>
+</header>
+
+<div style="flex-grow: 1; display: flex; flex-wrap: wrap">
+
+<section aria-label="Раскладка" style="flex: 999 1 460px; min-width: 0; box-sizing: border-box; padding: 40px 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px">
+<div style="width: 100%; max-width: 560px; display: flex; justify-content: space-between; font-size: 13px; color: #7D848E">
+<span>Пресет «Стрим» · 8 кнопок</span><span>Активен на устройстве</span>
+</div>
+<div style="width: 100%; max-width: 560px; box-sizing: border-box; padding: 18px 24px 26px; border-radius: 24px; background: #0A0B0D; border: 1px solid #23262B; box-shadow: 0 40px 80px -40px rgba(0,0,0,.7)">
+<div aria-hidden="true" style="width: 40px; height: 5px; border-radius: 3px; background: #1E2126; margin: 0 auto 18px"></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px">
+
+<button type="button" onClick="{{k1.pick}}" aria-label="Кнопка 1: {{k1.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k1.ring}}; outline-offset: 3px; box-shadow: {{k1.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k1.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k1.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k2.pick}}" aria-label="Кнопка 2: {{k2.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k2.ring}}; outline-offset: 3px; box-shadow: {{k2.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"></path><rect x="3" y="14" width="4" height="6" rx="1.5"></rect><rect x="17" y="14" width="4" height="6" rx="1.5"></rect></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k2.label}}</span>
+<span aria-hidden="true" style="position: absolute; top: 8px; right: 8px; font: 500 9px 'JetBrains Mono', monospace; color: #7D848E; border: 1px solid #33383F; border-radius: 4px; padding: 1px 4px">KEY</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k2.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k3.pick}}" aria-label="Кнопка 3: {{k3.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k3.ring}}; outline-offset: 3px; box-shadow: {{k3.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="2"></circle><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k3.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k3.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k4.pick}}" aria-label="Кнопка 4: {{k4.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k4.ring}}; outline-offset: 3px; box-shadow: {{k4.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="3.5" fill="currentColor"></circle></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k4.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k4.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k5.pick}}" aria-label="Кнопка 5: {{k5.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k5.ring}}; outline-offset: 3px; box-shadow: {{k5.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 8h10a4 4 0 0 1 4 4v1a3 3 0 0 1-5.2 2L14 13h-4l-1.8 2A3 3 0 0 1 3 13v-1a4 4 0 0 1 4-4Z"></path><path d="M8 10v3M6.5 11.5h3"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k5.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k5.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k6.pick}}" aria-label="Кнопка 6: {{k6.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k6.ring}}; outline-offset: 3px; box-shadow: {{k6.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 9h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9Z"></path><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M11 3v3"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k6.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k6.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k7.pick}}" aria-label="Кнопка 7: {{k7.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k7.ring}}; outline-offset: 3px; box-shadow: {{k7.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 5l8 7-8 7V5Z"></path><path d="M16 5v14M20 5v14"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k7.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k7.color}}"></span>
+</button>
+
+<button type="button" onClick="{{k8.pick}}" aria-label="Кнопка 8: {{k8.label}}" style="position: relative; aspect-ratio: 1; padding: 0; border-radius: 14px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; outline: {{k8.ring}}; outline-offset: 3px; box-shadow: {{k8.glow}}; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-family: inherit">
+<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"></path><path d="M18 3v4h-4M6 21v-4h4"></path></svg>
+<span style="font-size: 12px; color: #A2A8B1">{{k8.label}}</span>
+<span aria-hidden="true" style="position: absolute; bottom: 8px; width: 18px; height: 3px; border-radius: 2px; background: {{k8.color}}"></span>
+</button>
+
+</div>
+</div>
+<div style="width: 100%; max-width: 560px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; color: #7D848E">
+<span>Нажмите кнопку, чтобы настроить · перетащите, чтобы поменять местами</span>
+<span style="display: flex; align-items: center; gap: 6px"><span style="font: 500 9px 'JetBrains Mono', monospace; border: 1px solid #33383F; border-radius: 4px; padding: 1px 4px">KEY</span>работает без программы</span>
+</div>
+</section>
+
+<aside aria-label="Настройка кнопки" style="flex: 1 1 340px; box-sizing: border-box; padding: 20px 24px; background: #141619; border-left: 1px solid #1E2125; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; color: #7D848E">Кнопка {{sel.n}}</span><span style="font-size: 18px; font-weight: 600">{{sel.label}}</span></div>
+<button type="button" aria-label="Очистить кнопку" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #2B2F35; background: transparent; color: #A2A8B1; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path></svg></button>
+</div>
+
+<label style="display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #A2A8B1">Подпись
+<input type="text" value="{{sel.label}}" onChange="{{sel.onLabel}}" style="height: 38px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; font: 14px Inter, sans-serif; outline: none">
+</label>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 12px; color: #A2A8B1">Действие</span>
+<a href="ActionPicker.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; text-decoration: none">
+<span style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: #252930; color: #A2A8B1">{{sel.cat}}</span>
+<span style="flex-grow: 1">{{sel.action}}</span>
+<span style="font-size: 12px; color: #8EA6FF">Изменить</span>
+</a>
+</div>
+
+<sc-if value="{{sel.isCombo}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 6px">
+<sc-for list="{{sel.combo}}" as="c" hint-placeholder-count="3">
+<span style="font: 500 12px 'JetBrains Mono', monospace; padding: 6px 9px; border-radius: 6px; background: #22262C; border: 1px solid #33383F; border-bottom-width: 2px">{{c.t}}</span>
+</sc-for>
+<span style="flex-grow: 1"></span>
+<button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #2B2F35; background: transparent; color: #ECEDEF; font: 13px Inter, sans-serif; display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 4px; background: #FF6B6B"></span>Записать</button>
+</div>
+</sc-if>
+
+<div style="display: flex; flex-direction: column; border-radius: 10px; border: 1px solid #22252A">
+<sc-for list="{{sel.params}}" as="p" hint-placeholder-count="2">
+<button type="button" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 42px; padding: 0 12px; border: 0; border-bottom: 1px solid #1E2125; background: transparent; color: #ECEDEF; font: 13px Inter, sans-serif; text-align: left">
+<span style="color: #A2A8B1">{{p.a}}</span><span style="display: flex; align-items: center; gap: 6px">{{p.b}}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m3 4.5 3 3 3-3" fill="none" stroke="#7D848E" stroke-width="1.5"></path></svg></span>
+</button>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #A2A8B1">Кто выполняет</span>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 10px; background: #0E0F11; border: 1px solid #1E2125">
+<button type="button" disabled="{{sel.isEvent}}" style="height: 32px; border-radius: 7px; border: 0; background: {{sel.segKey}}; color: {{sel.segKeyText}}; font: 500 13px Inter, sans-serif">Устройство</button>
+<button type="button" style="height: 32px; border-radius: 7px; border: 0; background: {{sel.segEv}}; color: {{sel.segEvText}}; font: 500 13px Inter, sans-serif">Программа</button>
+</div>
+<span style="font-size: 12px; line-height: 1.5; color: #7D848E">{{sel.modeNote}}</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; color: #A2A8B1">Подсветка</span>
+<div style="display: flex; gap: 8px">
+<sc-for list="{{swatches}}" as="w" hint-placeholder-count="7">
+<button type="button" onClick="{{w.pick}}" aria-label="Цвет {{w.name}}" style="width: 26px; height: 26px; padding: 0; border-radius: 13px; border: 2px solid #141619; background: {{w.h}}; outline: {{w.ring}}"></button>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #7D848E">{{sel.led}}</span>
+</div>
+
+<div style="flex-grow: 1"></div>
+<button type="button" style="height: 40px; border-radius: 10px; border: 1px solid #2B2F35; background: #1A1D21; color: #ECEDEF; font: 500 13px Inter, sans-serif">Выполнить сейчас</button>
+</aside>
+
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+const KEYS = [
+  { n: 1, label: 'Микрофон', cat: 'Звук', action: 'Мьют микрофона', mode: 'event', color: '#FF6B6B', led: 'Горит, когда микрофон выключен', params: [['Устройство', 'Микрофон (USB)'], ['При нажатии', 'Переключить']] },
+  { n: 2, label: 'Discord', cat: 'Клавиатура', action: 'Комбинация клавиш', mode: 'key', combo: ['Ctrl', 'Shift', 'M'], color: '#A78BFA', led: 'Горит постоянно', params: [['Заметка', 'Заглушить себя в Discord']] },
+  { n: 3, label: 'Эфир', cat: 'OBS', action: 'Старт / стоп стрима', mode: 'event', color: '#FF6B6B', led: 'Горит во время эфира', params: [['Подключение', 'OBS · localhost:4455'], ['Подтверждение', 'Двойное нажатие']] },
+  { n: 4, label: 'Запись', cat: 'OBS', action: 'Старт / стоп записи', mode: 'event', color: '#F5B84B', led: 'Мигает во время записи', params: [['Подключение', 'OBS · localhost:4455']] },
+  { n: 5, label: 'Игра', cat: 'OBS', action: 'Переключить сцену', mode: 'event', color: '#5BD08A', led: 'Горит, когда сцена активна', params: [['Сцена', 'Игра']] },
+  { n: 6, label: 'Отошёл', cat: 'OBS', action: 'Переключить сцену', mode: 'event', color: '#5BD08A', led: 'Горит, когда сцена активна', params: [['Сцена', 'Отошёл']] },
+  { n: 7, label: 'Spotify', cat: 'Медиа', action: 'Пауза / воспроизведение', mode: 'event', color: '#5BD08A', led: 'Горит, пока играет музыка', params: [['Приложение', 'Spotify'], ['Если не запущено', 'Ничего не делать']] },
+  { n: 8, label: 'Пресет', cat: 'Система', action: 'Следующий пресет', mode: 'event', color: '#8EA6FF', led: 'Цвет активного пресета', params: [['Порядок', 'Стрим → Работа → Игры']] }
+];
+const SW = [['#FF6B6B', 'красный'], ['#F5B84B', 'жёлтый'], ['#5BD08A', 'зелёный'], ['#5CC8F0', 'голубой'], ['#8EA6FF', 'синий'], ['#A78BFA', 'фиолетовый'], ['#ECEDEF', 'белый']];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: 2, labels: {}, colors: {} }; }
+  renderVals() {
+    const s = this.state || {};
+    const sel = s.sel || 2;
+    const labels = s.labels || {};
+    const colors = s.colors || {};
+    const keys = KEYS.map((k) => ({ ...k, label: labels[k.n] ?? k.label, color: colors[k.n] || k.color }));
+    const out = {};
+    keys.forEach((k) => {
+      out['k' + k.n] = {
+        label: k.label,
+        color: k.color,
+        ring: k.n === sel ? '2px solid #8EA6FF' : '2px solid transparent',
+        glow: '0 14px 30px -16px ' + k.color,
+        pick: () => this.setState({ sel: k.n })
+      };
+    });
+    const c = keys[sel - 1];
+    const isKey = c.mode === 'key';
+    out.sel = {
+      n: c.n, label: c.label, cat: c.cat, action: c.action, led: c.led,
+      isCombo: !!c.combo, isEvent: !isKey,
+      combo: (c.combo || []).map((t) => ({ t })),
+      params: c.params.map(([a, b]) => ({ a, b })),
+      segKey: isKey ? '#252930' : 'transparent', segKeyText: isKey ? '#ECEDEF' : '#5F656E',
+      segEv: isKey ? 'transparent' : '#252930', segEvText: isKey ? '#A2A8B1' : '#ECEDEF',
+      modeNote: isKey
+        ? 'Комбинация записывается в устройство: работает без программы, в играх и окнах администратора.'
+        : 'Устройство сообщает о нажатии, действие выполняет программа на ПК.',
+      onLabel: (e) => this.setState({ labels: { ...labels, [c.n]: e.target.value } })
+    };
+    out.swatches = SW.map(([h, name]) => ({
+      h, name,
+      ring: h === c.color ? '2px solid #ECEDEF' : '2px solid transparent',
+      pick: () => this.setState({ colors: { ...colors, [c.n]: h } })
+    }));
+    return out;
+  }
+}
+</script>
+</body>
+</html>

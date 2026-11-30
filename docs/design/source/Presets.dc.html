@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Пресеты</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=JetBrains+Mono:wght@500&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#111214}
+a{color:#8EA6FF}a:hover{color:#B4C4FF}
+</style>
+</helmet>
+<div style="min-height: 820px; display: flex; flex-direction: column; background: #111214; color: #ECEDEF; font-family: Inter, system-ui, sans-serif; font-size: 14px">
+
+<div style="height: 36px; display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 14px; background: #0C0D0F; border-bottom: 1px solid #1E2125">
+<div style="display: flex; align-items: center; gap: 10px; font-size: 12px; color: #A2A8B1"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="6" height="6" rx="1.5" fill="#8EA6FF"></rect><rect x="9" y="1" width="6" height="6" rx="1.5" fill="#3A3F47"></rect><rect x="1" y="9" width="6" height="6" rx="1.5" fill="#3A3F47"></rect><rect x="9" y="9" width="6" height="6" rx="1.5" fill="#3A3F47"></rect></svg>Стримдек</div>
+<div style="display: flex">
+<button type="button" aria-label="Свернуть" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" stroke="currentColor"></path></svg></button>
+<button type="button" aria-label="Развернуть" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"></rect></svg></button>
+<button type="button" aria-label="Закрыть в трей" style="width: 46px; height: 36px; border: 0; background: transparent; color: #A2A8B1"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor"></path></svg></button>
+</div>
+</div>
+
+<div style="flex-grow: 1; display: flex; flex-wrap: wrap">
+<nav aria-label="Разделы" style="flex: 1 1 210px; box-sizing: border-box; padding: 16px 12px; background: #0C0D0F; border-right: 1px solid #1E2125; display: flex; flex-direction: column; gap: 2px">
+<a href="Main.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"></rect></svg>Кнопки</a>
+<a href="Presets.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; background: #1C1F24; color: #ECEDEF; text-decoration: none; font-weight: 500"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"></path><path d="m3 13 9 5 9-5"></path></svg>Пресеты</a>
+<a href="Integrations.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"></path></svg>Интеграции</a>
+<a href="Device.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"></rect><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"></path></svg>Устройство</a>
+<a href="Settings.dc.html" style="display: flex; align-items: center; gap: 12px; height: 40px; padding: 0 12px; border-radius: 8px; color: #A2A8B1; text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg>Настройки</a>
+<div style="flex-grow: 1; min-height: 16px"></div>
+<a href="Device.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid #22252A; text-decoration: none; color: #ECEDEF">
+<span style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 4px; background: #5BD08A"></span>Подключено</span>
+<span style="font-size: 12px; color: #7D848E; font-family: 'JetBrains Mono', monospace">Pico · COM5</span>
+</a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 18px 28px; border-bottom: 1px solid #1E2125">
+<h1 style="margin: 0; font-size: 20px; font-weight: 600; flex-grow: 1">Пресеты</h1>
+<button type="button" style="height: 36px; padding: 0 14px; border-radius: 9px; border: 1px solid #2B2F35; background: transparent; color: #ECEDEF; font: 13px Inter, sans-serif">Импорт</button>
+<button type="button" style="height: 36px; padding: 0 14px; border-radius: 9px; border: 0; background: #8EA6FF; color: #0F1012; font: 600 13px Inter, sans-serif">Новый пресет</button>
+</header>
+
+<div style="flex-grow: 1; display: flex; flex-wrap: wrap">
+<section aria-label="Список пресетов" style="flex: 999 1 420px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 12px">
+<span style="font-size: 12px; color: #7D848E">Перетащите, чтобы изменить порядок переключения</span>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px">
+<sc-for list="{{presets}}" as="p" hint-placeholder-count="3">
+<div style="display: flex; flex-direction: column; gap: 14px; padding: 16px; border-radius: 14px; background: #16181B; border: 1px solid {{p.border}}">
+<div style="display: flex; align-items: center; gap: 10px">
+<span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 5px; background: {{p.color}}"></span>
+<span style="font-size: 15px; font-weight: 600; flex-grow: 1">{{p.name}}</span>
+<sc-if value="{{p.active}}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: #1C2130; color: #B4C4FF">Активен</span></sc-if>
+<button type="button" aria-label="Меню пресета {{p.name}}" style="width: 30px; height: 30px; border-radius: 7px; border: 0; background: transparent; color: #A2A8B1; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3" cy="8" r="1.4" fill="currentColor"></circle><circle cx="8" cy="8" r="1.4" fill="currentColor"></circle><circle cx="13" cy="8" r="1.4" fill="currentColor"></circle></svg></button>
+</div>
+<div aria-hidden="true" style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 10px; border-radius: 10px; background: #0C0D0F">
+<sc-for list="{{p.keys}}" as="k" hint-placeholder-count="8">
+<span style="aspect-ratio: 1; border-radius: 6px; background: #1C1F24; border: 1px solid #262A2F; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; box-sizing: border-box"><span style="width: 12px; height: 2px; border-radius: 1px; background: {{k.c}}"></span></span>
+</sc-for>
+</div>
+<span style="font-size: 12px; color: #7D848E">{{p.meta}}</span>
+<div style="display: flex; gap: 8px">
+<a href="Main.dc.html" style="flex-grow: 1; height: 34px; border-radius: 8px; border: 1px solid #2B2F35; display: flex; align-items: center; justify-content: center; color: #ECEDEF; text-decoration: none; font-size: 13px">Изменить</a>
+<button type="button" onClick="{{p.make}}" disabled="{{p.active}}" style="flex-grow: 1; height: 34px; border-radius: 8px; border: 0; background: {{p.btnBg}}; color: {{p.btnFg}}; font: 500 13px Inter, sans-serif">{{p.btn}}</button>
+</div>
+</div>
+</sc-for>
+<button type="button" style="min-height: 140px; border-radius: 14px; border: 1px dashed #33383F; background: transparent; color: #A2A8B1; font: 14px Inter, sans-serif; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px">
+<svg width="20" height="20" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="1.4"></path></svg>Новый пресет<span style="font-size: 12px; color: #7D848E">пустой или копия текущего</span>
+</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<a href="Inserts.dc.html" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #22252A; display: flex; align-items: center; gap: 8px; color: #A2A8B1; text-decoration: none; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"></path></svg>Печать вставок для колпачков</a>
+<button type="button" style="height: 34px; padding: 0 12px; border-radius: 8px; border: 1px solid #22252A; background: transparent; color: #A2A8B1; font: 13px Inter, sans-serif">Экспорт в JSON</button>
+</div>
+</section>
+
+<aside aria-label="Переключение пресетов" style="flex: 1 1 360px; box-sizing: border-box; padding: 22px 24px; background: #141619; border-left: 1px solid #1E2125; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 16px; font-weight: 600">Как переключать</span><span style="font-size: 12px; color: #7D848E">Можно включить несколько способов сразу</span></div>
+<sc-for list="{{ways}}" as="w" hint-placeholder-count="4">
+<div style="display: flex; gap: 14px; padding: 14px; border-radius: 12px; border: 1px solid #22252A; background: #16181B">
+<div style="display: flex; flex-direction: column; gap: 4px; flex-grow: 1"><span style="font-size: 14px; font-weight: 500">{{w.name}}</span><span style="font-size: 12px; line-height: 1.5; color: #A2A8B1">{{w.desc}}</span></div>
+<button type="button" role="switch" aria-checked="{{w.on}}" aria-label="{{w.name}}" onClick="{{w.toggle}}" disabled="{{w.locked}}" style="flex-shrink: 0; width: 40px; height: 24px; padding: 3px; border-radius: 12px; border: 0; background: {{w.track}}; display: flex; justify-content: {{w.side}}; cursor: pointer"><span style="width: 18px; height: 18px; border-radius: 9px; background: #ECEDEF"></span></button>
+</div>
+</sc-for>
+<div style="display: flex; flex-direction: column; gap: 6px; padding: 0 2px">
+<span style="font-size: 12px; color: #A2A8B1">Правила по программам</span>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #1E2125"><span style="font-family: 'JetBrains Mono', monospace; color: #A2A8B1">obs64.exe</span><span>→ Стрим</span></div>
+<div style="display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid #1E2125"><span style="font-family: 'JetBrains Mono', monospace; color: #A2A8B1">Code.exe</span><span>→ Работа</span></div>
+<button type="button" style="align-self: flex-start; height: 32px; padding: 0; border: 0; background: transparent; color: #8EA6FF; font: 13px Inter, sans-serif">+ Добавить правило</button>
+</div>
+</aside>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":820}}'>
+const P = [
+  { id: 'stream', name: 'Стрим', color: '#8EA6FF', meta: '8 из 8 кнопок · OBS, Spotify, Discord', keys: ['#FF6B6B', '#A78BFA', '#FF6B6B', '#F5B84B', '#5BD08A', '#5BD08A', '#5BD08A', '#8EA6FF'] },
+  { id: 'work', name: 'Работа', color: '#5CC8F0', meta: '8 из 8 кнопок · горячие клавиши, программы', keys: ['#FF6B6B', '#5CC8F0', '#5CC8F0', '#5CC8F0', '#ECEDEF', '#ECEDEF', '#5BD08A', '#8EA6FF'] },
+  { id: 'games', name: 'Игры', color: '#F5B84B', meta: '6 из 8 кнопок · Discord, музыка', keys: ['#FF6B6B', '#A78BFA', '#F5B84B', '#F5B84B', '#5BD08A', '#5BD08A', '#2A2E34', '#2A2E34'] }
+];
+const W = [
+  ['app', 'Из программы и трея', 'Всегда доступно: вкладки на экране «Кнопки» и меню в трее', true],
+  ['btn', 'Кнопкой на устройстве', 'Назначьте кнопке действие «Следующий пресет» или «Переключить на пресет»', false],
+  ['hot', 'Горячей клавишей на ПК', 'Ctrl+Alt+1, 2, 3 — по порядку пресетов', false],
+  ['auto', 'По активной программе', 'Пресет включается сам, когда открыта нужная программа', false]
+];
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { active: 'stream', ways: { app: true, btn: true, hot: false, auto: true } }; }
+  renderVals() {
+    const s = this.state || {};
+    const ways = s.ways || {};
+    return {
+      presets: P.map((p) => {
+        const on = p.id === s.active;
+        return {
+          name: p.name, color: p.color, meta: p.meta, active: on,
+          border: on ? '#3A4670' : '#22252A',
+          keys: p.keys.map((c) => ({ c })),
+          btn: on ? 'Включён' : 'Включить',
+          btnBg: on ? '#1C2130' : '#23272D', btnFg: on ? '#B4C4FF' : '#ECEDEF',
+          make: () => this.setState({ active: p.id })
+        };
+      }),
+      ways: W.map(([id, name, desc, locked]) => {
+        const on = !!ways[id];
+        return {
+          name, desc, locked, on: on ? 'true' : 'false',
+          track: on ? '#8EA6FF' : '#33383F', side: on ? 'flex-end' : 'flex-start',
+          toggle: () => this.setState({ ways: { ...ways, [id]: !on } })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>
