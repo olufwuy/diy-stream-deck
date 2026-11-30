@@ -11,22 +11,22 @@ from PySide6.QtSvg import QSvgRenderer
 
 from gui import theme
 
-_LINE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+LINE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
          'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">{}</svg>')
 
 ICONS = {
-    "buttons": _LINE.format('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>'
+    "buttons": LINE.format('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/>'
                             '<rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/>'
                             '<rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>'
                             '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
-    "presets": _LINE.format('<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
-    "integrations": _LINE.format('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/>'),
-    "device": _LINE.format('<rect x="6" y="6" width="12" height="12" rx="2"/>'
+    "presets": LINE.format('<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
+    "integrations": LINE.format('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/>'),
+    "device": LINE.format('<rect x="6" y="6" width="12" height="12" rx="2"/>'
                            '<path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),
-    "settings": _LINE.format('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/>'
+    "settings": LINE.format('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/>'
                              '<circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/>'
                              '<circle cx="18" cy="18" r="2"/>'),
-    "trash": _LINE.format('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    "trash": LINE.format('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
 }
 
 # Иконки плиток кнопок. Первые — из макета (Main.dc.html), остальные дорисованы в том же стиле.
@@ -86,7 +86,10 @@ def render_svg(svg: str, size: int, color: str | None = None) -> QPixmap:
 
 def icon(name: str, size: int = 18, color: str = theme.TEXT_2, active_color: str = theme.TEXT) -> QIcon:
     """Иконка с двумя цветами: обычный и для наведения/выбранного состояния."""
-    svg = ICONS[name]
+    return icon_from_svg(ICONS[name], size, color, active_color)
+
+
+def icon_from_svg(svg: str, size: int = 18, color: str = theme.TEXT_2, active_color: str = theme.TEXT) -> QIcon:
     normal, active = render_svg(svg, size, color), render_svg(svg, size, active_color)
     result = QIcon()
     result.addPixmap(normal, QIcon.Normal, QIcon.Off)

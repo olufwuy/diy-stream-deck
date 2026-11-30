@@ -3,13 +3,13 @@
   "active_preset": "default",
   "presets": {
     "default": {
-      "1": { "action": "key", "keys": "a", "label": "буква (проверка в Блокноте)" },
-      "2": { "action": "key", "keys": "ctrl+shift+esc", "label": "заглавная" },
+      "1": { "action": "key", "keys": "ralt", "label": "буква (проверка в Блокноте)", "icon": "mic_off" },
+      "2": { "action": "key", "keys": "ctrl+shift+esc", "label": "task manager" },
       "3": { "action": "key", "keys": "ctrl+a", "label": "выделить всё" },
       "5": { "action": "media", "app": "comet", "command": "play_pause", "label": "test" },
       "6": { "action": "key", "keys": "volume_mute", "label": "звук вкл/выкл" },
       "7": { "action": "media", "app": "comet", "command": "play_pause", "label": "браузер пауза", "color": "#5CC8F0" },
-      "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify пауза", "color": "#5BD08A" },
+      "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify pp", "color": "#5BD08A" },
       "4": { "action": "media", "app": "spotify", "command": "prev", "color": "#5BD08A" }
     }
   }

@@ -102,7 +102,8 @@ def main() -> int:
         runner.handle(number, True)
         QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False))
 
-    buttons_page = ButtonsPage(save_config=store.save, run_button=run_button)
+    buttons_page = ButtonsPage(save_config=store.save, run_button=run_button,
+                               request_media_sessions=media.request_sessions)
     window.set_page("buttons", buttons_page)
 
     def refresh_status() -> None:

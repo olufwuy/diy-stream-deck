@@ -13,7 +13,7 @@ import logging
 import sys
 import threading
 from dataclasses import dataclass
-from typing import Optional
+from typing import Callable, Optional
 
 from winrt.windows.media.control import (
     GlobalSystemMediaTransportControlsSessionManager as SessionManager,
@@ -117,6 +117,23 @@ class MediaController:
         """Отправить команду и сразу вернуться (поток порта не ждёт плеер)."""
         future = asyncio.run_coroutine_threadsafe(self._command(app, command), self._loop)
         future.add_done_callback(self._log_result)
+
+    def request_sessions(self, callback: Callable[[Optional[list[SessionInfo]]], None]) -> None:
+        """Список текущих медиасессий (для GUI). callback вызывается из потока медиа; None — ошибка."""
+        def done(future) -> None:
+            try:
+                result = future.result()
+            except Exception:
+                log.exception("Медиа: не удалось получить список сессий")
+                result = None
+            callback(result)
+
+        asyncio.run_coroutine_threadsafe(self._sessions(), self._loop).add_done_callback(done)
+
+    async def _sessions(self) -> list[SessionInfo]:
+        if self._manager is None:
+            self._manager = await _get_manager()
+        return await list_sessions(self._manager)
 
     async def _command(self, app: str, command: str) -> str:
         if self._manager is None:

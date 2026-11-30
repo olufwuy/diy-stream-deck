@@ -233,6 +233,92 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #SecondaryButton:hover {{ background: {BG_SELECTED}; }}
 #SecondaryButton:disabled {{ color: {TEXT_3}; }}
 
+#RecordButton {{
+    min-height: 32px; max-height: 32px;
+    padding: 0 12px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: transparent;
+    color: {TEXT}; font-size: 13px;
+}}
+#RecordButton:hover {{ background: {BG_SELECTED}; }}
+#RecordButton[recording="true"] {{
+    border-color: {ERROR}; color: {ERROR};
+    background: rgba(255, 107, 107, 0.08);
+    font-family: {MONO_CSS};
+}}
+
+/* окно выбора действия */
+#PickerCard {{
+    background: #15171A;
+    border: 1px solid #2A2E34; border-radius: 16px;
+}}
+#PickerSection {{ border-bottom: 1px solid {BORDER}; background: transparent; }}
+#PickerFooter {{ border-top: 1px solid {BORDER}; background: transparent; }}
+#PickerTitle {{ font-size: 16px; font-weight: 600; background: transparent; }}
+#PickerClose {{
+    min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px;
+    border: 0; border-radius: 8px; background: transparent;
+}}
+#PickerClose:hover {{ background: {BG_SELECTED}; }}
+#PickerSearch {{
+    min-height: 38px;
+    background: #0E0F11;
+    border: 1px solid #262A2F; border-radius: 10px;
+    padding: 0 8px;
+}}
+#PickerSearch:focus {{ border-color: {ACCENT}; }}
+#PickerCats {{ border-right: 1px solid {BORDER}; background: transparent; }}
+#PickerCat {{
+    min-height: 38px; max-height: 38px;
+    border: 0; border-radius: 8px;
+    background: transparent;
+}}
+#PickerCat:hover {{ background: {BG_CARD}; }}
+#PickerCat:checked {{ background: #22262C; }}
+#PickerCatName {{ font-size: 14px; color: {TEXT_2}; background: transparent; }}
+#PickerCatName[active="true"] {{ color: {TEXT}; }}
+#PickerCatCount {{ font-size: 12px; color: {TEXT_3}; background: transparent; }}
+#PickerScroll, #PickerPanel {{ background: #15171A; border: 0; }}
+#PickerHint {{ font-size: 12px; color: {TEXT_3}; padding: 0 4px 4px 4px; background: transparent; }}
+#PickerAction {{
+    border: 1px solid #262A2F; border-radius: 10px;
+    background: {BG_FIELD};
+}}
+#PickerAction:hover {{ border-color: #3A3F47; }}
+#PickerAction[selected="true"] {{ border-color: {ACCENT}; background: #1C2130; }}
+#PickerAction[disabled="true"] {{ background: transparent; border-color: {DIVIDER}; }}
+#PickerActionName {{ font-size: 14px; font-weight: 500; background: transparent; }}
+#PickerActionDesc {{ font-size: 12px; color: {TEXT_2}; background: transparent; }}
+#PickerAction[disabled="true"] #PickerActionName, #PickerAction[disabled="true"] #PickerActionDesc {{ color: {TEXT_3}; }}
+#PickerSoon {{
+    font-size: 11px; color: {TEXT_3};
+    border: 1px solid {BORDER_FIELD}; border-radius: 4px;
+    padding: 1px 6px; background: transparent;
+}}
+#KeyBadge {{
+    font-family: {MONO_CSS}; font-size: 10px; font-weight: 500;
+    color: {TEXT_2};
+    border: 1px solid #33383F; border-radius: 4px;
+    padding: 1px 5px; background: transparent;
+}}
+#DialogButton {{
+    min-height: 38px; max-height: 38px;
+    padding: 0 16px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 10px;
+    background: transparent;
+    color: {TEXT}; font-size: 13px;
+}}
+#DialogButton:hover {{ background: {BG_SELECTED}; }}
+#PrimaryButton {{
+    min-height: 38px; max-height: 38px;
+    padding: 0 18px;
+    border: 0; border-radius: 10px;
+    background: {ACCENT};
+    color: {ON_ACCENT}; font-size: 13px; font-weight: 600;
+}}
+#PrimaryButton:hover {{ background: {ACCENT_HOVER}; }}
+#PrimaryButton:disabled {{ background: {BORDER_FIELD}; color: {TEXT_3}; }}
+
 /* окна подтверждения */
 QMessageBox {{ background: {BG_CARD}; }}
 QMessageBox QLabel {{ color: {TEXT}; }}
