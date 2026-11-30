@@ -225,17 +225,18 @@ class ConfigStore:
         with self._lock:
             return copy.deepcopy(self._raw)
 
-    def save(self, data: dict) -> None:
-        """Записать конфиг целиком (из GUI). Ошибки — как у update()."""
+    def save(self, data: dict, overwrite_broken: bool = False) -> None:
+        """Записать конфиг целиком (из GUI). overwrite_broken — можно и поверх файла с ошибкой
+        (импорт целиком заменяет конфиг, этим же можно починить сломанный файл). Ошибки — как у update()."""
         snapshot = copy.deepcopy(data)
 
         def replace(current: dict) -> None:
             current.clear()
             current.update(snapshot)
 
-        self.update(replace)
+        self.update(replace, overwrite_broken)
 
-    def update(self, mutate: Callable[[dict], None]) -> None:
+    def update(self, mutate: Callable[[dict], None], overwrite_broken: bool = False) -> None:
         """Атомарно: взять текущий конфиг, изменить его mutate(data) и записать.
 
         Чтение и запись — под одной блокировкой, поэтому одновременные правки из окна, трея и
@@ -245,7 +246,7 @@ class ConfigStore:
         Пишем во временный файл и подменяем им config.json, чтобы при сбое не остался обрезанный файл.
         """
         with self._lock:
-            if self.error:
+            if self.error and not overwrite_broken:
                 raise ConfigError(f"в config.json ошибка, сначала исправьте файл: {self.error}")
             data = copy.deepcopy(self._raw)
             mutate(data)
@@ -266,6 +267,7 @@ class ConfigStore:
             self._mtime = self._file_mtime()   # чтобы проверка изменений не перечитала наш же файл
             self._config = config
             self._raw = data
+            self.error = None
         log.info("Конфиг сохранён: пресет %r, назначено кнопок: %d", config.active_preset, len(config.buttons))
         if self.on_change:
             self.on_change()

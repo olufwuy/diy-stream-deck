@@ -1,0 +1,49 @@
+"""Настройки самой программы (не кнопок): app/settings.json.
+
+Отдельно от config.json, чтобы экспорт/импорт кнопок и пресетов не тащил за собой поведение окна.
+Автозапуск здесь не хранится — его состояние живёт в реестре (system.py).
+Файл локальный для компьютера, в git не попадает.
+"""
+
+import json
+import logging
+import os
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger("settings")
+
+SETTINGS_PATH = Path(__file__).with_name("settings.json")
+
+DEFAULTS: dict[str, Any] = {
+    "close_to_tray": True,      # крестик окна — в трей, а не выход
+    "notifications": True,      # уведомления в трее
+}
+
+
+class Settings:
+    def __init__(self, path: Path = SETTINGS_PATH):
+        self.path = path
+        self._data = dict(DEFAULTS)
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8-sig"))
+            if isinstance(loaded, dict):
+                self._data.update({k: v for k, v in loaded.items() if k in DEFAULTS})
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError) as exc:
+            log.warning("settings.json не прочитан (%s) — настройки по умолчанию", exc)
+
+    def get(self, key: str) -> Any:
+        return self._data[key]
+
+    def set(self, key: str, value: Any) -> None:
+        if key not in DEFAULTS:
+            raise KeyError(key)
+        self._data[key] = value
+        tmp = self.path.with_name(self.path.name + ".tmp")
+        try:
+            tmp.write_text(json.dumps(self._data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            os.replace(tmp, self.path)
+        except OSError as exc:
+            log.error("Не удалось сохранить settings.json: %s", exc)

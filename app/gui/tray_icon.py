@@ -165,8 +165,10 @@ class TrayIcon(QObject):
             self.notify("Ошибка в config.json", config_error, QSystemTrayIcon.Warning)
         self._last_error = config_error
 
+    notifications_enabled = True   # настройка «Уведомления»
+
     def notify(self, title: str, message: str, kind=QSystemTrayIcon.Information) -> None:
-        if self._tray.isVisible() and self._tray.supportsMessages():
+        if self.notifications_enabled and self._tray.isVisible() and self._tray.supportsMessages():
             self._tray.showMessage(title, message[:255], kind, 5000)
 
     def open_config(self) -> None:

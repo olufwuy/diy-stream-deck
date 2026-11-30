@@ -411,6 +411,13 @@ QCheckBox::indicator {{
 }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{CHECK}"); }}
 
+/* раздел «Настройки» */
+#SectionTitle {{ font-size: 13px; font-weight: 600; color: {TEXT_2}; margin-bottom: 4px; background: transparent; }}
+#SettingRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
+#SettingName {{ font-size: 14px; background: transparent; }}
+#SettingDesc {{ font-size: 12px; color: {TEXT_3}; background: transparent; }}
+#SettingPath {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
+
 /* окна подтверждения */
 QMessageBox {{ background: {BG_CARD}; }}
 QMessageBox QLabel {{ color: {TEXT}; }}

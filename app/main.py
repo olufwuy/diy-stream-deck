@@ -1,8 +1,9 @@
 """DIY Stream Deck — программа на ПК: окно настройки + иконка в трее.
 
-  py  app/main.py          — с окном консоли (видно лог)
-  pyw app/main.py          — без консоли
-  pyw app/main.py --tray   — сразу в трей, без окна (для автозапуска)
+  py  app/main.py          — из терминала: лог виден в нём
+  двойной клик по main.py  — консоль, созданная только для программы, закрывается (перезапуск через pythonw)
+  app/streamdeck.pyw, ярлык из «Настроек» — сразу без консоли
+  pyw app/main.py --tray   — сразу в трей, без окна (так запускает автозапуск)
 
 Один процесс, один главный поток Qt. Ядро работает в своих потоках, как раньше:
   DeviceReader (поток порта) → ActionRunner выполняет действие сразу в этом потоке,
@@ -36,8 +37,11 @@ from gui.preset_ops import PresetOps
 from gui.presets_page import PresetsPage
 from gui.tray_icon import TrayIcon
 from gui.window import MainWindow
+from gui.settings_page import SettingsPage
 from media import MediaController
+from settings import Settings
 import presets
+import system
 
 LOG_PATH = Path(__file__).with_name("streamdeck.log")
 CONFIG_CHECK_MS = 2000
@@ -63,6 +67,11 @@ def setup_logging() -> None:
 
 
 def main() -> int:
+    # Запустили двойным кликом по main.py — Windows создала консоль только для нас: перезапускаемся
+    # через pythonw.exe, а этот процесс (и окно консоли вместе с ним) сразу закрывается.
+    if system.relaunch_without_console(sys.argv[1:]):
+        return 0
+
     QCoreApplication.setOrganizationName("DIYStreamDeck")   # для QSettings (положение окна)
     QCoreApplication.setApplicationName("Стримдек")
     winframe.set_app_id("DIYStreamDeck.App")
@@ -116,8 +125,11 @@ def main() -> int:
     reader = DeviceReader(on_event, on_status)
 
     # --- интерфейс ---
+    settings = Settings()
     window = MainWindow()
+    window.close_to_tray = settings.get("close_to_tray")
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
+    tray.notifications_enabled = settings.get("notifications")
     preset_ops = PresetOps(store.update, store.raw)
 
     def save_buttons(data: dict) -> None:
@@ -156,6 +168,11 @@ def main() -> int:
     device_page.reconnect_requested.connect(reader.reconnect)
     device_page.suppress_changed.connect(lambda on: suppress_actions.set() if on else suppress_actions.clear())
     bridge.device_status.connect(device_page.set_port)
+
+    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH)
+    window.set_page("settings", settings_page)
+    settings_page.close_to_tray_changed.connect(lambda on: setattr(window, "close_to_tray", on))
+    settings_page.notifications_changed.connect(lambda on: setattr(tray, "notifications_enabled", on))
     bridge.button_event.connect(device_page.on_button_event)
 
     def refresh_status() -> None:
@@ -202,6 +219,7 @@ def main() -> int:
     tray.reconnect_requested.connect(reader.reconnect)
     tray.preset_chosen.connect(lambda pid: preset_ops.activate(pid))
     tray.quit_requested.connect(quit_app)
+    window.quit_requested.connect(quit_app)
     window.hidden_to_tray.connect(on_hidden_to_tray)
     show_server = single_instance.ShowRequestServer()
     show_server.show_requested.connect(window.bring_to_front)

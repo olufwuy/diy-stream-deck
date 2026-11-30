@@ -1,8 +1,8 @@
-"""Общие мелкие виджеты: выпадающий список без колёсика, кружок цвета, модальное окно с затемнением."""
+"""Общие мелкие виджеты: выпадающий список без колёсика, переключатель, кружок цвета, модальное окно."""
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
-from PySide6.QtWidgets import QComboBox, QDialog, QFrame, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialog, QFrame, QWidget
 
 from gui import theme
 
@@ -19,6 +19,34 @@ class ComboBox(QComboBox):
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()
+
+
+class Switch(QAbstractButton):
+    """Переключатель как в макете: дорожка 40×24, акцент — включено."""
+
+    def __init__(self, checked: bool = False):
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setFixedSize(40, 24)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def sizeHint(self) -> QSize:
+        return QSize(40, 24)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        on = self.isChecked()
+        track = QColor(theme.ACCENT if on else "#33383F")
+        if not self.isEnabled():
+            track = track.darker(160)
+        p.setBrush(track)
+        p.drawRoundedRect(QRectF(0, 0, 40, 24), 12, 12)
+        p.setBrush(QColor(theme.TEXT if self.isEnabled() else theme.TEXT_3))
+        p.drawEllipse(QRectF(19 if on else 3, 3, 18, 18))
+        p.end()
 
 
 class Swatch(QWidget):

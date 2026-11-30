@@ -137,6 +137,7 @@ class PlaceholderPage(QWidget):
 
 class MainWindow(QMainWindow):
     hidden_to_tray = Signal()   # окно закрыли крестиком — оно ушло в трей
+    quit_requested = Signal()   # крестик при выключенном «Закрывать в трей» — выйти из программы
 
     def __init__(self):
         super().__init__()
@@ -144,6 +145,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(icons.logo_icon())
         self.setMinimumSize(960, 640)
         self.quitting = False   # True — закрываемся по-настоящему, а не в трей
+        self.close_to_tray = True   # настройка «Закрывать в трей»
         self._styled = False
 
         # --- боковое меню ---
@@ -232,6 +234,10 @@ class MainWindow(QMainWindow):
         self._save_geometry()
         if self.quitting:
             event.accept()
+            return
+        if not self.close_to_tray:
+            event.ignore()
+            self.quit_requested.emit()   # main.py выйдет как из меню трея
             return
         # Крестик — свернуть в трей: программа продолжает обслуживать кнопки.
         event.ignore()
