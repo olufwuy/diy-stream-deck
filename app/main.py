@@ -26,7 +26,7 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication
 
 from actions import ActionRunner
-from config import CONFIG_PATH, ConfigStore
+from config import CONFIG_PATH, ConfigError, ConfigStore
 from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
@@ -83,7 +83,19 @@ def main() -> int:
     # --- ядро ---
     store = ConfigStore()
     media = MediaController()
-    runner = ActionRunner(store, media)
+    switched_by_device = threading.Event()   # для текста уведомления о смене пресета
+
+    def switch_preset(target: str) -> None:
+        """Кнопка «Следующий пресет» / «Переключить на пресет». Вызывается из потока порта —
+        update() атомарный, а окно и трей узнают о смене через on_change → сигнал."""
+        switched_by_device.set()
+        try:
+            store.update(lambda data: presets.set_active(data, presets.resolve(data, target)))
+        except (ConfigError, OSError, KeyError) as exc:
+            switched_by_device.clear()
+            log.warning("Пресет не переключён: %s", exc)
+
+    runner = ActionRunner(store, media, switch_preset=switch_preset)
     bridge = CoreBridge()
     store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
@@ -149,8 +161,11 @@ def main() -> int:
         tray.set_presets([(pid, presets.title(data, pid), presets.color(data, pid)) for pid in presets.ids(data)],
                          active, enabled=not error)
         # Пресет сменился, а окна не видно (трей, позже — кнопка на устройстве) — сказать об этом.
+        by_device = switched_by_device.is_set()
+        switched_by_device.clear()
         if last_active[0] is not None and active != last_active[0] and not window.isActiveWindow():
-            tray.notify(f"Пресет «{presets.title(data, active)}»", "Включён")
+            tray.notify(f"Пресет «{presets.title(data, active)}»",
+                        "Включён кнопкой на устройстве" if by_device else "Включён")
         last_active[0] = active
         refresh_status()
 

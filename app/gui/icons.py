@@ -52,6 +52,7 @@ TILE_ICONS = {
     "prev": _TILE.format('<path d="M19 5l-9 7 9 7V5Z"/><path d="M6 5v14"/>'),
     "volume": _TILE.format('<path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
     "volume_off": _TILE.format('<path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>'),
+    "layers": _TILE.format('<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
     "empty": _TILE.format('<path d="M12 7v10M7 12h10"/>'),
 }
 

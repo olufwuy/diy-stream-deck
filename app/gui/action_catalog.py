@@ -8,10 +8,11 @@
 from dataclasses import dataclass
 from typing import Optional
 
+import presets
 from gui.describe import ButtonView
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset")
 
 DEFAULT_KEY = "f13"
 DEFAULT_COMBO = "ctrl+shift+m"
@@ -86,8 +87,9 @@ CATEGORIES = (
     Category("sys", "Система", "Программы, ссылки и пресеты", (
         ActionSpec("launch", "Запустить программу", "Путь к .exe и аргументы", stage="позже"),
         ActionSpec("open_url", "Открыть ссылку или папку", stage="позже"),
-        ActionSpec("preset_switch", "Переключить на пресет", "Конкретный пресет", stage="этап 4"),
-        ActionSpec("preset_next", "Следующий пресет", "По кругу", stage="этап 4"),
+        ActionSpec("preset_switch", "Переключить на пресет", "Конкретный пресет"),
+        ActionSpec("preset_next", "Следующий пресет", "По кругу, в порядке карточек в «Пресетах»"),
+        ActionSpec("preset_prev", "Предыдущий пресет", "По кругу в обратную сторону"),
     )),
 )
 
@@ -106,12 +108,15 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return "key_combo" if len(view.keycaps) > 1 else "key_single"
     if view.kind == "media":
         return {"next": "media_next", "prev": "media_prev"}.get(view.command, "media_play_pause")
+    if view.kind == "preset":
+        return {"next": "preset_next", "prev": "preset_prev"}.get(view.preset_target, "preset_switch")
     return None
 
 
-def build_button(action_id: str, old: dict) -> dict:
+def build_button(action_id: str, old: dict, data: Optional[dict] = None, current_preset: Optional[str] = None) -> dict:
     """Новая кнопка для config.json из выбранного действия. Подпись, иконка, цвет и прочие поля
-    старой кнопки сохраняются; подходящие параметры старого действия — тоже (например, приложение)."""
+    старой кнопки сохраняются; подходящие параметры старого действия — тоже (например, приложение).
+    data и current_preset нужны «Переключить на пресет»: по умолчанию — первый пресет, кроме текущего."""
     rest = {k: v for k, v in old.items() if k not in ACTION_FIELDS}
     old_keys = old.get("keys", "") if old.get("action") == "key" else ""
     parts = [p for p in old_keys.split("+") if p.strip()]
@@ -134,4 +139,16 @@ def build_button(action_id: str, old: dict) -> dict:
             rest["label"] = "Discord" if mute else "Discord звук"
         keys = old_keys or (DEFAULT_COMBO if mute else "ctrl+shift+d")
         return {"action": "key", "keys": keys, **rest}
+    if action_id in ("preset_next", "preset_prev"):
+        return {"action": "preset", "preset": action_id.removeprefix("preset_"), **rest}
+    if action_id == "preset_switch":
+        ids = presets.ids(data or {})
+        old_target = old.get("preset") if old.get("action") == "preset" else None
+        if old_target in ids:
+            target = old_target
+        else:
+            target = next((pid for pid in ids if pid != current_preset), current_preset or (ids[0] if ids else None))
+        if target is None:
+            raise ValueError("нет пресетов, на которые можно переключить")
+        return {"action": "preset", "preset": target, **rest}
     raise ValueError(f"действие {action_id!r} пока нельзя назначить")

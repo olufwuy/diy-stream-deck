@@ -14,7 +14,7 @@ ICON_TITLES = {
     "mic_off": "Микрофон выкл.", "headphones": "Наушники", "broadcast": "Эфир", "record": "Запись",
     "gamepad": "Игра", "coffee": "Отошёл", "play_pause": "Пауза / плей", "next": "Следующий",
     "prev": "Предыдущий", "volume": "Громкость", "volume_off": "Звук выкл.", "keyboard": "Клавиатура",
-    "refresh": "Обновить",
+    "refresh": "Обновить", "layers": "Пресеты",
 }
 
 MEDIA_COMMAND_TITLES = {
@@ -91,6 +91,7 @@ class ButtonView:
     app: str = ""
     command: str = ""
     icon_set: str = ""                  # иконка, явно заданная в конфиге ("" — подбирается сама)
+    preset_target: str = ""             # для "preset": "next" / "prev" / id пресета
 
     @property
     def title(self) -> str:
@@ -98,7 +99,8 @@ class ButtonView:
         return self.label.strip() or (self.action if self.assigned else "Пусто")
 
 
-def describe(number: int, raw: Optional[dict]) -> ButtonView:
+def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> ButtonView:
+    """data — весь конфиг: нужен, чтобы показать имя пресета у «Переключить на пресет»."""
     if not isinstance(raw, dict) or "action" not in raw:
         return ButtonView(number, assigned=False)
 
@@ -110,7 +112,7 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media") else ""
+    view.kind = kind if kind in ("key", "media", "preset") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -131,6 +133,17 @@ def describe(number: int, raw: Optional[dict]) -> ButtonView:
         view.action = MEDIA_COMMAND_TITLES.get(command, command)
         view.icon = {"next": "next", "prev": "prev"}.get(command, "play_pause")
         view.params = [("Приложение", str(raw.get("app", ""))), ("Команда", view.action)]
+    elif kind == "preset":
+        target = str(raw.get("preset", ""))
+        view.preset_target = target
+        view.category = "Система"
+        if target in ("next", "prev"):
+            view.action = "Следующий пресет" if target == "next" else "Предыдущий пресет"
+            view.icon = "refresh"
+        else:
+            name = presets.title(data, target) if data else target
+            view.action = f"Пресет «{name}»"
+            view.icon = "layers"
     else:
         view.category, view.action = "?", f"Неизвестное действие {kind!r}"
 

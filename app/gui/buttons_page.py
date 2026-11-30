@@ -132,6 +132,7 @@ class Inspector(QWidget):
     typing_finished = Signal()           # ушли из текстового поля — сохранить сразу
     sessions_requested = Signal()        # нужен список запущенных плееров
     sessions_ready = Signal(object)      # list[SessionInfo] | None — приходит из потока медиа
+    preset_target_chosen = Signal(str)   # «Переключить на пресет»: на какой
 
     def __init__(self):
         super().__init__()
@@ -243,6 +244,19 @@ class Inspector(QWidget):
         app_row.setSpacing(8)
         app_row.addWidget(self._app_edit, 1)
         app_row.addWidget(self._sessions_button)
+        # параметры «пресет»: на какой переключать (для «следующий/предыдущий» — только пояснение)
+        self._preset_combo = QComboBox()
+        self._preset_combo.activated.connect(
+            lambda i: self.preset_target_chosen.emit(self._preset_combo.itemData(i)))
+        self._preset_combo_box = self._boxed("Пресет", self._preset_combo)
+        self._preset_note = _label(name="Note", wrap=True)
+        self._preset_panel = QWidget()
+        pp = QVBoxLayout(self._preset_panel)
+        pp.setContentsMargins(0, 0, 0, 0)
+        pp.setSpacing(8)
+        pp.addWidget(self._preset_combo_box)
+        pp.addWidget(self._preset_note)
+
         self._command_combo = QComboBox()
         for command in MEDIA_COMMANDS:
             self._command_combo.addItem(MEDIA_COMMAND_TITLES.get(command, command), command)
@@ -312,6 +326,7 @@ class Inspector(QWidget):
         layout.addLayout(self._field("Действие", action_card))
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
+        layout.addWidget(self._preset_panel)
         layout.addWidget(self._mode_box)
         layout.addWidget(self._light_box)
         layout.addStretch()
@@ -388,6 +403,17 @@ class Inspector(QWidget):
                 self._show_app_error(None)
             self._command_combo.setCurrentIndex(max(0, self._command_combo.findData(view.command)))
 
+        self._preset_panel.setVisible(view.kind == "preset")
+        if view.kind == "preset":
+            is_step = view.preset_target in ("next", "prev")
+            self._preset_combo_box.setVisible(not is_step)
+            if not is_step:
+                self._preset_combo.setCurrentIndex(max(0, self._preset_combo.findData(view.preset_target)))
+            self._preset_note.setText("По кругу, в порядке карточек в «Пресетах»." if is_step
+                                      else "Нажатие включает этот пресет на устройстве.")
+            # перенос строк во вложенном контейнере Qt не учитывает — задаём высоту сами
+            self._preset_note.setMinimumHeight(self._preset_note.heightForWidth(INSPECTOR_WIDTH - 50))
+
         self._seg_key.setChecked(view.mode == "key")
         self._seg_event.setChecked(view.mode != "key")
         self._mode_note.setText(MODE_NOTES[view.mode])
@@ -402,6 +428,14 @@ class Inspector(QWidget):
         self._light_box.setVisible(assigned)
 
         self._run.setEnabled(assigned and self._run_allowed)
+
+    def set_presets(self, items: list[tuple[str, str]]) -> None:
+        """Список пресетов (id, имя) для «Переключить на пресет»."""
+        current = self._preset_combo.currentData()
+        self._preset_combo.clear()
+        for preset_id, name in items:
+            self._preset_combo.addItem(name, preset_id)
+        self._preset_combo.setCurrentIndex(max(0, self._preset_combo.findData(current)))
 
     def set_run_allowed(self, allowed: bool, tooltip: str) -> None:
         """«Выполнить сейчас» — только для пресета, который включён: выполняется то, что на устройстве."""
@@ -418,6 +452,7 @@ class Inspector(QWidget):
             self._recorder.cancel()
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
                        self._command_combo, self._clear_button, self._record, self._media_key_combo,
+                       self._preset_combo,
                        self._sessions_button, *self._swatches):
             widget.setEnabled(editable)
 
@@ -629,6 +664,7 @@ class ButtonsPage(QWidget):
         ins.app_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("app", text), typing=True))
         ins.command_chosen.connect(lambda cmd: self._edit(lambda b: b.__setitem__("command", cmd)))
         ins.keys_recorded.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text)))
+        ins.preset_target_chosen.connect(lambda pid: self._edit(lambda b: b.__setitem__("preset", pid)))
         ins.change_requested.connect(self._open_picker)
         ins.sessions_requested.connect(self._ask_sessions)
         ins.clear_requested.connect(self._confirm_clear)
@@ -684,6 +720,7 @@ class ButtonsPage(QWidget):
         if self._active not in presets or self._active == previous_device:
             self._active = self._device_active
 
+        self.inspector.set_presets([(pid, preset_title(data, pid)) for pid in presets])
         self._refresh_views()
         self._rebuild_tabs(presets)
         self._update_device_state()
@@ -769,7 +806,8 @@ class ButtonsPage(QWidget):
     def _apply_action(self, action_id: str) -> None:
         """Назначить выбранное в окне действие. Подпись, иконка и цвет кнопки сохраняются."""
         key = str(self._selected)
-        self._edit_preset(lambda preset: preset.__setitem__(key, build_button(action_id, preset.get(key, {}))))
+        self._edit_preset(lambda preset: preset.__setitem__(
+            key, build_button(action_id, preset.get(key, {}), self._data, self._active)))
         if action_id in RECORD_AFTER_PICK:
             self.inspector.start_recording()
         else:
@@ -826,7 +864,7 @@ class ButtonsPage(QWidget):
     def _refresh_views(self) -> None:
         presets = self._data.get("presets") if isinstance(self._data.get("presets"), dict) else {}
         buttons = presets.get(self._active, {}) if self._active else {}
-        self._views = [describe(n, buttons.get(str(n))) for n in range(1, BUTTON_COUNT + 1)]
+        self._views = [describe(n, buttons.get(str(n)), self._data) for n in range(1, BUTTON_COUNT + 1)]
         self.grid.set_views(self._views)
         self.inspector.show_button(self._views[self._selected - 1])
         if self._active:

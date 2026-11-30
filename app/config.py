@@ -6,11 +6,14 @@
   "presets": {
     "default": {
       "1": { "action": "key",   "keys": "ctrl+shift+m", "label": "Мьют" },
-      "3": { "action": "media", "app": "Spotify", "command": "play_pause" }
+      "3": { "action": "media", "app": "Spotify", "command": "play_pause" },
+      "8": { "action": "preset", "preset": "next" }
     }
   }
 }
 Номера кнопок 1..8, "label" — необязательная подпись для себя.
+"preset": "next" / "prev" — соседний пресет по кругу (в порядке ключей), или id конкретного пресета.
+GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
 import copy
@@ -29,6 +32,7 @@ CONFIG_PATH = Path(__file__).with_name("config.json")
 
 BUTTON_COUNT = 8
 MEDIA_COMMANDS = ("play_pause", "play", "pause", "next", "prev")
+PRESET_STEPS = ("next", "prev")
 
 log = logging.getLogger("config")
 
@@ -51,7 +55,13 @@ class MediaAction:
     label: str = ""
 
 
-Action = Union[KeyAction, MediaAction]
+@dataclass(frozen=True)
+class PresetAction:
+    target: str                # "next" / "prev" или id пресета
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction, PresetAction]
 
 
 @dataclass
@@ -61,7 +71,7 @@ class Config:
     presets: list[str] = field(default_factory=list)
 
 
-def _parse_action(where: str, raw) -> Action:
+def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = ()) -> Action:
     if not isinstance(raw, dict):
         raise ConfigError(f"{where}: ожидался объект {{...}}")
     kind = raw.get("action")
@@ -79,7 +89,13 @@ def _parse_action(where: str, raw) -> Action:
         if command not in MEDIA_COMMANDS:
             raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(MEDIA_COMMANDS)}")
         return MediaAction(app=app.strip(), command=command, label=label)
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media)")
+    if kind == "preset":
+        target = raw.get("preset")
+        if target not in PRESET_STEPS and target not in preset_ids:
+            raise ConfigError(f"{where}: \"preset\" — next, prev или имя пресета "
+                              f"({', '.join(preset_ids)}), а не {target!r}")
+        return PresetAction(target=target, label=label)
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset)")
 
 
 def parse_config(data) -> Config:
@@ -101,7 +117,7 @@ def parse_config(data) -> Config:
         for key, raw in buttons.items():
             if not (key.isdigit() and 1 <= int(key) <= BUTTON_COUNT):
                 raise ConfigError(f"пресет {name!r}: кнопка {key!r} — номер должен быть от 1 до {BUTTON_COUNT}")
-            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw)
+            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw, tuple(presets))
 
     return Config(active_preset=active, buttons=parsed[active], presets=list(presets))
 

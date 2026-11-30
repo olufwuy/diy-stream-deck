@@ -1,7 +1,7 @@
 """Раздел «Пресеты»: карточки с мини-раскладкой, «Включить», меню ⋯, новый пресет; справа — «Как переключать».
 
 Макет — docs/design/source/3 · Пресеты.pdf, разметка — Presets.dc.html.
-Порядок пресетов (по нему пойдёт «Следующий пресет») меняется пунктами меню ⋯ «Левее / Правее».
+Порядок пресетов (по нему идёт «Следующий пресет») меняется пунктами меню ⋯ «Левее / Правее».
 Импорт/экспорт и печать вставок — этап 6 и позже.
 """
 
@@ -101,6 +101,10 @@ class Toggle(QWidget):
         self._on = on
         self.setFixedSize(40, 24)
 
+    def set_on(self, on: bool) -> None:
+        self._on = on
+        self.update()
+
     def paintEvent(self, event: QPaintEvent) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
@@ -158,7 +162,7 @@ class PresetCard(QFrame):
         head.addWidget(more)
 
         buttons = data["presets"].get(preset_id, {})
-        views = [describe(n, buttons.get(str(n))) for n in range(1, BUTTON_COUNT + 1)]
+        views = [describe(n, buttons.get(str(n)), data) for n in range(1, BUTTON_COUNT + 1)]
         strips = [v.color or (STRIP_NO_COLOR if v.assigned else STRIP_EMPTY) for v in views]
         assigned = [v for v in views if v.assigned]
         categories = list(dict.fromkeys(v.category for v in assigned if v.category))
@@ -218,15 +222,23 @@ class WayCard(QFrame):
         text = QVBoxLayout()
         text.setSpacing(4)
         text.addWidget(_label(name, "WayName"))
-        text.addWidget(_label(desc, "WayDesc", wrap=True))
+        self._desc = _label(desc, "WayDesc", wrap=True)
+        text.addWidget(self._desc)
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 14, 14, 14)
         row.setSpacing(14)
         row.addLayout(text, 1)
+        self._toggle: Optional[Toggle] = None
         if on is not None:
-            row.addWidget(Toggle(on), 0, Qt.AlignTop)
+            self._toggle = Toggle(on)
+            row.addWidget(self._toggle, 0, Qt.AlignTop)
         if badge:
             row.addWidget(_label(badge, "PickerSoon"), 0, Qt.AlignTop)
+
+    def set_state(self, on: bool, desc: str) -> None:
+        if self._toggle:
+            self._toggle.set_on(on)
+        self._desc.setText(desc)
 
 
 class PresetsPage(QWidget):
@@ -291,8 +303,8 @@ class PresetsPage(QWidget):
         pl.addLayout(intro)
         pl.addWidget(WayCard("Из программы и трея",
                              "Всегда доступно: вкладки на экране «Кнопки», «Включить» здесь и меню в трее", True))
-        pl.addWidget(WayCard("Кнопкой на устройстве",
-                             "Действия «Следующий пресет» и «Переключить на пресет» для кнопки", None, "скоро"))
+        self._device_way = WayCard("Кнопкой на устройстве", "", False)
+        pl.addWidget(self._device_way)
         pl.addWidget(WayCard("Горячей клавишей на ПК", "Ctrl+Alt+1, 2, 3 — по порядку пресетов", None, "позже"))
         pl.addWidget(WayCard("По активной программе",
                              "Пресет включается сам, когда открыта нужная программа", None, "позже"))
@@ -326,6 +338,18 @@ class PresetsPage(QWidget):
         self._banner.setText("В config.json ошибка — исправьте файл, и пресеты снова можно будет менять."
                              if error else "")
         self._banner.setVisible(bool(error))
+
+        # «Кнопкой на устройстве»: включено, если хоть одной кнопке назначено переключение пресета
+        found = [(pid, number) for pid, buttons in data.get("presets", {}).items()
+                 for number, button in buttons.items()
+                 if isinstance(button, dict) and button.get("action") == "preset"]
+        if found:
+            where = ", ".join(f"«{presets.title(data, pid)}» — кнопка {number}" for pid, number in found[:3])
+            more = f" и ещё {len(found) - 3}" if len(found) > 3 else ""
+            self._device_way.set_state(True, f"Назначено: {where}{more}")
+        else:
+            self._device_way.set_state(False, "Назначьте кнопке действие «Следующий пресет» или "
+                                              "«Переключить на пресет» (раздел «Система»)")
 
         for card in self._cards:
             card.hide()

@@ -6,8 +6,8 @@
       "1": { "action": "key", "keys": "ralt", "label": "буква (проверка в Блокноте)", "icon": "mic_off" },
       "2": { "action": "key", "keys": "ctrl+shift+esc", "label": "task manager" },
       "3": { "action": "key", "keys": "ctrl+a", "label": "выделить всё" },
-      "5": { "action": "key", "keys": "ctrl+shift+esc", "label": "test" },
-      "6": { "action": "key", "keys": "volume_mute", "label": "звук вкл/выкл" },
+      "5": { "action": "preset", "preset": "next", "label": "test" },
+      "6": { "action": "key", "keys": "play_pause", "label": "звук вкл/выкл" },
       "7": { "action": "media", "app": "comet", "command": "play_pause", "label": "браузер пауза", "color": "#5CC8F0" },
       "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify pp", "color": "#5BD08A" },
       "4": { "action": "media", "app": "spotify", "command": "prev", "color": "#5BD08A" }
@@ -15,7 +15,9 @@
     "preset2": {
       "1": { "action": "key", "keys": "g", "color": "#ECEDEF" },
       "2": { "action": "key", "keys": "p+o+s+h+o+l+space+n+a+h+u+i" },
-      "3": { "action": "key", "keys": "shift+a" }
+      "3": { "action": "key", "keys": "shift+a" },
+      "5": { "action": "preset", "preset": "next" },
+      "6": { "action": "preset", "preset": "default" }
     }
   },
   "preset_meta": {
