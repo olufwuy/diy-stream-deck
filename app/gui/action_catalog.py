@@ -57,7 +57,7 @@ CATEGORIES = (
         ActionSpec("key_single", "Клавиша", "Любая клавиша, например F13", key=True),
         ActionSpec("key_combo", "Комбинация клавиш", "Например Alt+Tab, Ctrl+Shift+M", key=True),
         ActionSpec("media_key", "Медиаклавиша", "Пауза, громкость, следующий трек — для всей системы", key=True),
-        ActionSpec("text_macro", "Текстовый макрос", "Вставить заранее заданный текст", stage="позже"),
+        ActionSpec("text_macro", "Текстовый макрос", "Вставить заранее заданный текст", stage="этап 7"),
     )),
     Category("media", "Медиа", "Управление плеером в конкретном приложении — даже если играют несколько", (
         ActionSpec("media_play_pause", "Пауза / воспроизведение", "В выбранном приложении: Spotify, браузер…"),
@@ -65,15 +65,15 @@ CATEGORIES = (
         ActionSpec("media_prev", "Предыдущий трек", "В выбранном приложении"),
     )),
     Category("audio", "Звук", "Громкость и мьют отдельно для каждого приложения", (
-        ActionSpec("mic_mute", "Мьют микрофона", "Устройство ввода Windows, с обратной связью", stage="этап 7"),
-        ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра", stage="этап 7"),
-        ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз", stage="этап 7"),
+        ActionSpec("mic_mute", "Мьют микрофона", "Устройство ввода Windows, с обратной связью", stage="этап 8"),
+        ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра", stage="этап 8"),
+        ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз", stage="этап 8"),
     )),
     Category("obs", "OBS", "Через obs-websocket — со статусом для подсветки", (
-        ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием", stage="этап 7"),
-        ActionSpec("obs_record", "Старт / стоп записи", stage="этап 7"),
-        ActionSpec("obs_scene", "Переключить сцену", "Выбор из сцен OBS", stage="этап 7"),
-        ActionSpec("obs_source_mute", "Мьют источника", "Микрофон, звук рабочего стола…", stage="этап 7"),
+        ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием", stage="этап 8"),
+        ActionSpec("obs_record", "Старт / стоп записи", stage="этап 8"),
+        ActionSpec("obs_scene", "Переключить сцену", "Выбор из сцен OBS", stage="этап 8"),
+        ActionSpec("obs_source_mute", "Мьют источника", "Микрофон, звук рабочего стола…", stage="этап 8"),
     )),
     Category("discord", "Discord", "Через горячие клавиши, назначенные в самом Discord", (
         ActionSpec("discord_mute", "Заглушить микрофон", "Горячая клавиша из настроек Discord", key=True),
@@ -81,8 +81,8 @@ CATEGORIES = (
     )),
     Category("svc", "Сервисы", "Сторонние сервисы — возможности зависят от их API", (
         ActionSpec("donationalerts", "DonationAlerts", "Действия появятся после подключения в «Интеграциях»",
-                   stage="этап 7"),
-        ActionSpec("http", "HTTP-запрос", "Отправить запрос на адрес любого сервиса с API", stage="этап 7"),
+                   stage="этап 8"),
+        ActionSpec("http", "HTTP-запрос", "Отправить запрос на адрес любого сервиса с API", stage="этап 8"),
     )),
     Category("sys", "Система", "Программы, ссылки и пресеты", (
         ActionSpec("launch", "Запустить программу", "Путь к .exe и аргументы", stage="позже"),

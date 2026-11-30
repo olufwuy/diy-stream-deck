@@ -1,12 +1,24 @@
-"""Общие мелкие виджеты: кружок цвета, модальное окно с затемнением."""
+"""Общие мелкие виджеты: выпадающий список без колёсика, кружок цвета, модальное окно с затемнением."""
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QDialog, QFrame, QWidget
+from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtWidgets import QComboBox, QDialog, QFrame, QWidget
 
 from gui import theme
 
 BACKDROP = QColor(6, 7, 9, 188)
+
+
+class ComboBox(QComboBox):
+    """Выпадающий список, который не меняет значение от колёсика мыши при наведении:
+    прокрутка уходит родителю (панель листается дальше). В открытом списке колёсико работает как обычно."""
+
+    def __init__(self, parent: QWidget = None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)   # не получать фокус от колёсика
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        event.ignore()
 
 
 class Swatch(QWidget):

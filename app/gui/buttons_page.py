@@ -30,7 +30,7 @@ from gui.describe import ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 from gui.key_recorder import KeyRecorder
 from gui.preset_ops import PresetOps
-from gui.widgets import Swatch
+from gui.widgets import ComboBox, Swatch
 
 log = logging.getLogger("gui")
 
@@ -162,7 +162,7 @@ class Inspector(QWidget):
         self._label_edit.textEdited.connect(self.label_edited.emit)
         self._label_edit.editingFinished.connect(self.typing_finished.emit)
 
-        self._icon_combo = QComboBox()
+        self._icon_combo = ComboBox()
         self._icon_combo.setIconSize(QSize(18, 18))
         self._icon_combo.addItem("Авто — по действию", "")
         for name, title in ICON_TITLES.items():
@@ -204,7 +204,7 @@ class Inspector(QWidget):
         keycaps_row.addLayout(self._keycaps, 1)
         keycaps_row.addWidget(self._record, 0, Qt.AlignVCenter)
 
-        self._media_key_combo = QComboBox()
+        self._media_key_combo = ComboBox()
         for name, title in MEDIA_KEYS:
             self._media_key_combo.addItem(title, name)
         self._media_key_combo.activated.connect(
@@ -245,7 +245,7 @@ class Inspector(QWidget):
         app_row.addWidget(self._app_edit, 1)
         app_row.addWidget(self._sessions_button)
         # параметры «пресет»: на какой переключать (для «следующий/предыдущий» — только пояснение)
-        self._preset_combo = QComboBox()
+        self._preset_combo = ComboBox()
         self._preset_combo.activated.connect(
             lambda i: self.preset_target_chosen.emit(self._preset_combo.itemData(i)))
         self._preset_combo_box = self._boxed("Пресет", self._preset_combo)
@@ -257,7 +257,7 @@ class Inspector(QWidget):
         pp.addWidget(self._preset_combo_box)
         pp.addWidget(self._preset_note)
 
-        self._command_combo = QComboBox()
+        self._command_combo = ComboBox()
         for command in MEDIA_COMMANDS:
             self._command_combo.addItem(MEDIA_COMMAND_TITLES.get(command, command), command)
         self._command_combo.activated.connect(lambda i: self.command_chosen.emit(self._command_combo.itemData(i)))
