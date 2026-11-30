@@ -521,11 +521,14 @@ class Inspector(QWidget):
             menu.addAction("Не удалось получить список — см. лог").setEnabled(False)
         elif not sessions:
             menu.addAction("Нет запущенных плееров — включите музыку").setEnabled(False)
+        # Только название приложения; несколько сессий одного приложения (вкладки браузера) — одной строкой.
+        seen: set[str] = set()
         for session in sessions or []:
-            track = " — ".join(x for x in (session.artist, session.title) if x)
-            status = {"playing": "играет", "paused": "пауза"}.get(session.status, session.status)
-            text = f"{session.app}  ·  {status}" + (f"  ·  {track}" if track else "")
-            menu.addAction(text[:90], lambda app=session.app: self._pick_session(app))
+            title = media_app_title(session.app)
+            if title.lower() in seen:
+                continue
+            seen.add(title.lower())
+            menu.addAction(title, lambda app=session.app: self._pick_session(app))
         menu.adjustSize()
 
     def _pick_session(self, app_id: str) -> None:
@@ -535,17 +538,22 @@ class Inspector(QWidget):
         self.typing_finished.emit()
 
 
-def media_app_name(app_id: str) -> str:
-    """Что вписать в "app": "Spotify.exe" → "spotify", "...!Microsoft.ZuneMusic" → "microsoft.zunemusic",
-    "Comet.TEOUT2ABPL3OYK4LULGU5N4QEU" → "comet" (хвост-хэш, который меняется между установками, отрезаем).
-    Сравнение в media.py — по вхождению без учёта регистра, так что часть имени подходит."""
+def media_app_title(app_id: str) -> str:
+    """Название приложения для списка: "Spotify.exe" → "Spotify", "...!Microsoft.ZuneMusic" → "Microsoft.ZuneMusic",
+    "Comet.TEOUT2ABPL3OYK4LULGU5N4QEU" → "Comet" (хвост-хэш, который меняется между установками, отрезаем)."""
     name = app_id.split("!")[-1]
     if name.lower().endswith(".exe"):
         name = name[:-4]
     head, _, tail = name.rpartition(".")
     if head and re.fullmatch(r"[A-Z0-9]{12,}", tail):
         name = head
-    return name.lower()
+    return name
+
+
+def media_app_name(app_id: str) -> str:
+    """Что вписать в "app" — то же название строчными. Сравнение в media.py — по вхождению
+    без учёта регистра, так что часть имени подходит."""
+    return media_app_title(app_id).lower()
 
 
 class ButtonsPage(QWidget):
