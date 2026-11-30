@@ -1,7 +1,13 @@
-"""DIY Stream Deck — программа на ПК (иконка в трее).
+"""DIY Stream Deck — программа на ПК: окно настройки + иконка в трее.
 
-  py  app/main.py   — с окном консоли (видно лог)
-  pyw app/main.py   — без консоли, только иконка в трее
+  py  app/main.py          — с окном консоли (видно лог)
+  pyw app/main.py          — без консоли
+  pyw app/main.py --tray   — сразу в трей, без окна (для автозапуска)
+
+Один процесс, один главный поток Qt. Ядро работает в своих потоках, как раньше:
+  DeviceReader (поток порта) → ActionRunner выполняет действие сразу в этом потоке,
+  параллельно событие уходит в интерфейс сигналом Qt (CoreBridge).
+  MediaController — свой поток с asyncio.
 
 Лог пишется в app/streamdeck.log. config.json можно править на ходу —
 он перечитывается сам через пару секунд после сохранения.
@@ -15,14 +21,20 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
+from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtWidgets import QApplication
+
 from actions import ActionRunner
 from config import CONFIG_PATH, ConfigStore
 from device import DeviceReader
+from gui import single_instance, theme, winframe
+from gui.bridge import CoreBridge
+from gui.tray_icon import TrayIcon
+from gui.window import MainWindow
 from media import MediaController
-from tray import TrayApp
 
 LOG_PATH = Path(__file__).with_name("streamdeck.log")
-CONFIG_CHECK_SECONDS = 2.0
+CONFIG_CHECK_MS = 2000
 
 log = logging.getLogger("main")
 
@@ -36,76 +48,105 @@ def setup_logging() -> None:
     logging.basicConfig(level=logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)-7s %(name)-8s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 
-    # Необработанные ошибки — в лог, а не в несуществующую консоль.
+    # Необработанные ошибки (в т.ч. в слотах Qt) — в лог, а не в несуществующую консоль.
     sys.excepthook = lambda *exc: log.critical("Необработанная ошибка", exc_info=exc)
     threading.excepthook = lambda args: log.critical(
         "Необработанная ошибка в потоке %s", args.thread.name if args.thread else "?",
         exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
 
 
-_instance_mutex = None
+def main() -> int:
+    QCoreApplication.setOrganizationName("DIYStreamDeck")   # для QSettings (положение окна)
+    QCoreApplication.setApplicationName("Стримдек")
+    winframe.set_app_id("DIYStreamDeck.App")
+    app = QApplication(sys.argv)
 
-
-def ensure_single_instance() -> bool:
-    """False — программа уже запущена (второй экземпляр не сможет открыть порт)."""
-    global _instance_mutex
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    _instance_mutex = kernel32.CreateMutexW(None, False, "Local\\DIYStreamDeck")
-    return ctypes.get_last_error() != 183  # ERROR_ALREADY_EXISTS
-
-
-def main() -> None:
-    if not ensure_single_instance():
-        ctypes.windll.user32.MessageBoxW(None, "DIY Stream Deck уже запущен — иконка в трее.",
-                                         "DIY Stream Deck", 0x40)
-        return
+    if not single_instance.acquire():
+        if not single_instance.ask_running_to_show():
+            ctypes.windll.user32.MessageBoxW(None, "Стримдек уже запущен — иконка в трее.", "Стримдек", 0x40)
+        return 0
 
     setup_logging()
     log.info("Запуск")
 
+    app.setQuitOnLastWindowClosed(False)    # закрытие окна — в трей, выход — из меню трея
+    theme.load_fonts()
+    app.setFont(theme.ui_font())
+    app.setStyleSheet(theme.STYLESHEET)
+
+    # --- ядро ---
     store = ConfigStore()
     media = MediaController()
     runner = ActionRunner(store, media)
-    reader: Optional[DeviceReader] = None
-    stop_watch = threading.Event()
+    bridge = CoreBridge()
+    store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
-    tray = TrayApp(
-        get_port=lambda: reader.port if reader else None,
-        get_config_error=lambda: store.error,
-        config_path=CONFIG_PATH,
-        log_path=LOG_PATH,
-        on_reload=store.reload,
-        on_reconnect=lambda: reader and reader.reconnect(),
-    )
-    store.on_change = tray.refresh
+    def on_event(button: int, pressed: bool) -> None:      # поток порта
+        bridge.button_event.emit(button, pressed)
+        runner.handle(button, pressed)
 
-    def on_status(port: Optional[str]) -> None:
+    def on_status(port: Optional[str]) -> None:            # поток порта
         if port is None:
             runner.release_all()
-        tray.refresh()
+        bridge.device_status.emit(port)
 
-    def watch_config() -> None:
-        while not stop_watch.wait(CONFIG_CHECK_SECONDS):
-            store.check_changed()
+    reader = DeviceReader(on_event, on_status)
 
-    def on_ready() -> None:
-        nonlocal reader
-        media.start()
-        reader = DeviceReader(runner.handle, on_status)
-        reader.start()
-        threading.Thread(target=watch_config, name="ConfigWatch", daemon=True).start()
-        log.info("Работаю. Выход — через меню иконки в трее.")
+    # --- интерфейс ---
+    window = MainWindow()
+    tray = TrayIcon(CONFIG_PATH, LOG_PATH)
 
-    try:
-        tray.run(on_ready)          # блокирует до «Выход»
-    finally:
-        stop_watch.set()
-        if reader:
-            reader.stop()
+    def refresh_status() -> None:
+        window.set_status(bridge.port, store.error)
+        tray.update_state(bridge.port, store.error)
+
+    bridge.device_status.connect(lambda port: refresh_status())
+    bridge.config_changed.connect(refresh_status)
+
+    def quit_app() -> None:
+        window.quitting = True
+        window.close()
+        app.quit()
+
+    hint_shown = False
+
+    def on_hidden_to_tray() -> None:
+        nonlocal hint_shown
+        if not hint_shown:
+            tray.notify("Стримдек работает в трее", "Кнопки продолжают работать. Выход — через меню иконки.")
+            hint_shown = True
+
+    tray.open_requested.connect(window.bring_to_front)
+    tray.reconnect_requested.connect(reader.reconnect)
+    tray.quit_requested.connect(quit_app)
+    window.hidden_to_tray.connect(on_hidden_to_tray)
+    show_server = single_instance.ShowRequestServer()
+    show_server.show_requested.connect(window.bring_to_front)
+
+    config_timer = QTimer()
+    config_timer.timeout.connect(store.check_changed)
+    config_timer.start(CONFIG_CHECK_MS)
+
+    def shutdown() -> None:
+        config_timer.stop()
+        reader.stop()
         runner.release_all()
         media.stop()
+        tray.hide()
         log.info("Выход")
+
+    app.aboutToQuit.connect(shutdown)
+
+    # --- старт ---
+    tray.show()
+    refresh_status()
+    if "--tray" not in sys.argv[1:]:
+        window.show()
+    media.start()
+    reader.start()
+    log.info("Работаю. Окно — по клику на иконку в трее, выход — через её меню.")
+    return app.exec()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

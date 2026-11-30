@@ -16,7 +16,7 @@ Arduino IDE + ядро arduino-pico, USB Stack: Adafruit TinyUSB (HID + CDC).
 
 ## Программа (app/)
 
-Windows, Python. Конфиг кнопок и пресетов — JSON. Иконка в трее. GUI — позже.
+Windows, Python. Конфиг кнопок и пресетов — JSON. Окно настройки и трей — PySide6 (app/gui/), один процесс.
 
 Устройство ищется по USB VID/PID, автопереподключение. С USB Stack «Adafruit TinyUSB» Pico видна как 239A:CAFE (Adafruit), со стандартным стеком — 2E8A (Raspberry Pi); ищем оба.
 
