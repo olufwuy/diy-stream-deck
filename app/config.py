@@ -13,6 +13,9 @@
 }
 Номера кнопок 1..8, "label" — необязательная подпись для себя.
 "preset": "next" / "prev" — соседний пресет по кругу (в порядке ключей), или id конкретного пресета.
+{"action": "text", "text": "Привет!"} — напечатать текст; {"action": "macro", "macro": "<id>"} — выполнить
+макрос из раздела "macros": {"<id>": {"title": "...", "steps": [шаги]}}, шаги:
+  {"type": "keys", "keys": "ctrl+c"} · {"type": "text", "text": "..."} · {"type": "delay", "ms": 200}
 GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
@@ -33,6 +36,7 @@ CONFIG_PATH = Path(__file__).with_name("config.json")
 BUTTON_COUNT = 8
 MEDIA_COMMANDS = ("play_pause", "play", "pause", "next", "prev")
 PRESET_STEPS = ("next", "prev")
+MAX_DELAY_MS = 60_000
 
 log = logging.getLogger("config")
 
@@ -61,7 +65,29 @@ class PresetAction:
     label: str = ""
 
 
-Action = Union[KeyAction, MediaAction, PresetAction]
+@dataclass(frozen=True)
+class MacroStep:
+    kind: str                  # "keys" | "text" | "delay"
+    keys: str = ""             # для keys — как в конфиге
+    vks: tuple[int, ...] = ()  # для keys — разобранные коды
+    text: str = ""             # для text
+    ms: int = 0                # для delay
+
+
+@dataclass(frozen=True)
+class TextAction:
+    text: str
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class MacroAction:
+    macro: str                         # id макроса
+    steps: tuple[MacroStep, ...]       # шаги уже разобраны — выполнять можно сразу
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction]
 
 
 @dataclass
@@ -71,7 +97,50 @@ class Config:
     presets: list[str] = field(default_factory=list)
 
 
-def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = ()) -> Action:
+def _parse_steps(where: str, raw) -> tuple[MacroStep, ...]:
+    if not isinstance(raw, list):
+        raise ConfigError(f"{where}: \"steps\" должен быть списком [...]")
+    steps = []
+    for i, step in enumerate(raw, 1):
+        at = f"{where}, шаг {i}"
+        if not isinstance(step, dict):
+            raise ConfigError(f"{at}: ожидался объект {{...}}")
+        kind = step.get("type")
+        if kind == "keys":
+            try:
+                steps.append(MacroStep("keys", keys=step.get("keys"), vks=keys.parse_keys(step.get("keys"))))
+            except ValueError as exc:
+                raise ConfigError(f"{at}: {exc}") from None
+        elif kind == "text":
+            text = step.get("text")
+            if not isinstance(text, str) or not text:
+                raise ConfigError(f"{at}: пустой текст")
+            steps.append(MacroStep("text", text=text))
+        elif kind == "delay":
+            ms = step.get("ms")
+            if not isinstance(ms, int) or isinstance(ms, bool) or not 0 <= ms <= MAX_DELAY_MS:
+                raise ConfigError(f"{at}: пауза \"ms\" — целое число от 0 до {MAX_DELAY_MS}")
+            steps.append(MacroStep("delay", ms=ms))
+        else:
+            raise ConfigError(f"{at}: неизвестный шаг {kind!r} (есть: keys, text, delay)")
+    return tuple(steps)
+
+
+def parse_macros(data: dict) -> dict[str, tuple[MacroStep, ...]]:
+    """Раздел "macros" (необязательный): id → разобранные шаги."""
+    macros = data.get("macros", {})
+    if not isinstance(macros, dict):
+        raise ConfigError("\"macros\" должен быть объектом {...}")
+    result = {}
+    for macro_id, macro in macros.items():
+        if not isinstance(macro, dict):
+            raise ConfigError(f"макрос {macro_id!r}: ожидался объект {{...}}")
+        result[macro_id] = _parse_steps(f"макрос {macro_id!r}", macro.get("steps", []))
+    return result
+
+
+def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
+                  macros: Optional[dict[str, tuple[MacroStep, ...]]] = None) -> Action:
     if not isinstance(raw, dict):
         raise ConfigError(f"{where}: ожидался объект {{...}}")
     kind = raw.get("action")
@@ -95,7 +164,19 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = ()) -> Action:
             raise ConfigError(f"{where}: \"preset\" — next, prev или имя пресета "
                               f"({', '.join(preset_ids)}), а не {target!r}")
         return PresetAction(target=target, label=label)
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset)")
+    if kind == "text":
+        text = raw.get("text")
+        if not isinstance(text, str) or not text:
+            raise ConfigError(f"{where}: пустой текст \"text\"")
+        return TextAction(text=text, label=label)
+    if kind == "macro":
+        macro_id = raw.get("macro")
+        macros = macros or {}
+        if macro_id not in macros:
+            known = ", ".join(macros) or "макросов нет"
+            raise ConfigError(f"{where}: макрос {macro_id!r} не найден ({known})")
+        return MacroAction(macro=macro_id, steps=macros[macro_id], label=label)
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro)")
 
 
 def parse_config(data) -> Config:
@@ -108,6 +189,8 @@ def parse_config(data) -> Config:
     if active not in presets:
         raise ConfigError(f"active_preset {active!r} не найден среди пресетов: {', '.join(presets)}")
 
+    macros = parse_macros(data)
+
     # Проверяем все пресеты, а не только активный, — чтобы ошибка не всплыла при переключении.
     parsed: dict[str, dict[int, Action]] = {}
     for name, buttons in presets.items():
@@ -117,7 +200,7 @@ def parse_config(data) -> Config:
         for key, raw in buttons.items():
             if not (key.isdigit() and 1 <= int(key) <= BUTTON_COUNT):
                 raise ConfigError(f"пресет {name!r}: кнопка {key!r} — номер должен быть от 1 до {BUTTON_COUNT}")
-            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw, tuple(presets))
+            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw, tuple(presets), macros)
 
     return Config(active_preset=active, buttons=parsed[active], presets=list(presets))
 

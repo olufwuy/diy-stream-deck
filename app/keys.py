@@ -10,6 +10,7 @@
 
 import ctypes
 import logging
+import time
 from ctypes import wintypes
 
 log = logging.getLogger("keys")
@@ -160,3 +161,66 @@ def release(vks: tuple[int, ...]) -> None:
 def tap(vks: tuple[int, ...]) -> None:
     press(vks)
     release(vks)
+
+
+# --- печать текста ---------------------------------------------------------
+
+KEYEVENTF_UNICODE = 0x0004
+VK_RETURN, VK_TAB = 0x0D, 0x09
+# Символ уходит как VK_PACKET, и программа узнаёт букву в момент обработки, а Windows помнит только
+# последний отправленный символ. Если отправить текст пачкой, а программа задумается (например, на Enter),
+# накопившиеся события превратятся в последнюю букву («кар жизнь» → «ррр ььььь») или потеряются.
+# Поэтому печатаем по символу и перед следующим ждём, пока окно обработает предыдущий (_wait_target),
+# плюс короткая пауза; после Enter/Tab — подольше.
+CHAR_DELAY = 0.005       # с между символами
+LINE_DELAY = 0.03        # с после Enter / Tab
+CHAR_WAIT_MS = 300       # сколько максимум ждать, пока окно разберёт ввод после символа
+LINE_WAIT_MS = 1500      # … после Enter / Tab (программа может отправлять сообщение, перерисовывать)
+
+WM_NULL = 0x0000
+SMTO_ABORTIFHUNG = 0x0002
+_user32.SendMessageTimeoutW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM,
+                                        wintypes.UINT, wintypes.UINT, ctypes.POINTER(ctypes.c_size_t))
+_user32.SendMessageTimeoutW.restype = ctypes.c_ssize_t
+
+
+def _wait_target(timeout_ms: int) -> None:
+    """Дождаться, пока активное окно вернётся к разбору своей очереди сообщений.
+    SendMessage другому потоку возвращается только когда тот снова вызывает GetMessage — значит,
+    предыдущий ввод уже обработан и следующий символ не превратится в чужую букву.
+    Зависшее окно (SMTO_ABORTIFHUNG) и таймаут — не ждём дольше, печатаем дальше."""
+    hwnd = _user32.GetForegroundWindow()
+    if hwnd:
+        result = ctypes.c_size_t()
+        _user32.SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, timeout_ms, ctypes.byref(result))
+
+
+def _unicode_inputs(char: str) -> list[INPUT]:
+    """Символ как «набранный» UTF-16-код (KEYEVENTF_UNICODE): не зависит от раскладки,
+    работает для кириллицы и эмодзи (суррогатная пара — два кода)."""
+    data = char.encode("utf-16-le")
+    inputs = []
+    for i in range(0, len(data), 2):
+        code = int.from_bytes(data[i:i + 2], "little")
+        for up in (False, True):
+            inp = INPUT(type=INPUT_KEYBOARD)
+            inp.ki = KEYBDINPUT(wVk=0, wScan=code, dwFlags=KEYEVENTF_UNICODE | (KEYEVENTF_KEYUP if up else 0),
+                                time=0, dwExtraInfo=0)
+            inputs.append(inp)
+    return inputs
+
+
+def type_text(text: str) -> None:
+    """Напечатать текст как с клавиатуры. Перенос строки — Enter, табуляция — Tab
+    (их программы ждут как клавиши, а не как символы). Блокирует на время печати
+    (~8 мс на символ) — вызывать из потока макросов, не из окна."""
+    for char in text.replace("\r\n", "\n"):
+        if char in "\n\t":
+            vk = VK_RETURN if char == "\n" else VK_TAB
+            _send([_key_input(vk, up=False), _key_input(vk, up=True)])
+            time.sleep(LINE_DELAY)
+            _wait_target(LINE_WAIT_MS)
+        else:
+            _send(_unicode_inputs(char))
+            time.sleep(CHAR_DELAY)
+            _wait_target(CHAR_WAIT_MS)

@@ -14,7 +14,7 @@ ICON_TITLES = {
     "mic_off": "Микрофон выкл.", "headphones": "Наушники", "broadcast": "Эфир", "record": "Запись",
     "gamepad": "Игра", "coffee": "Отошёл", "play_pause": "Пауза / плей", "next": "Следующий",
     "prev": "Предыдущий", "volume": "Громкость", "volume_off": "Звук выкл.", "keyboard": "Клавиатура",
-    "refresh": "Обновить", "layers": "Пресеты",
+    "refresh": "Обновить", "layers": "Пресеты", "text": "Текст", "macro": "Макрос",
 }
 
 MEDIA_COMMAND_TITLES = {
@@ -92,6 +92,8 @@ class ButtonView:
     command: str = ""
     icon_set: str = ""                  # иконка, явно заданная в конфиге ("" — подбирается сама)
     preset_target: str = ""             # для "preset": "next" / "prev" / id пресета
+    text: str = ""                      # для "text"
+    macro: str = ""                     # для "macro": id макроса
 
     @property
     def title(self) -> str:
@@ -112,7 +114,7 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media", "preset") else ""
+    view.kind = kind if kind in ("key", "media", "preset", "text", "macro") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -133,6 +135,15 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.action = MEDIA_COMMAND_TITLES.get(command, command)
         view.icon = {"next": "next", "prev": "prev"}.get(command, "play_pause")
         view.params = [("Приложение", str(raw.get("app", ""))), ("Команда", view.action)]
+    elif kind == "text":
+        view.text = str(raw.get("text", ""))
+        view.category, view.action, view.icon = "Клавиатура", "Текстовый макрос", "text"
+        first = view.text.strip().splitlines()[0] if view.text.strip() else ""
+        view.params = [("Текст", first[:40] + ("…" if len(first) > 40 or "\n" in view.text.strip() else ""))]
+    elif kind == "macro":
+        view.macro = str(raw.get("macro", ""))
+        title = macro_title(data, view.macro) if data else view.macro
+        view.category, view.action, view.icon = "Макросы", f"Макрос «{title}»", "macro"
     elif kind == "preset":
         target = str(raw.get("preset", ""))
         view.preset_target = target
@@ -151,6 +162,12 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
     if isinstance(icon, str) and icon in TILE_ICONS:
         view.icon = view.icon_set = icon
     return view
+
+
+def macro_title(data: Optional[dict], macro_id: str) -> str:
+    macro = (data or {}).get("macros", {}).get(macro_id)
+    title = macro.get("title") if isinstance(macro, dict) else None
+    return title.strip() if isinstance(title, str) and title.strip() else macro_id
 
 
 def preset_title(data: dict, preset_id: str) -> str:

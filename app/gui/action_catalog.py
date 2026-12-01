@@ -12,7 +12,8 @@ import presets
 from gui.describe import ButtonView
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command", "preset")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro")
+DEFAULT_TEXT = "Привет!"
 
 DEFAULT_KEY = "f13"
 DEFAULT_COMBO = "ctrl+shift+m"
@@ -57,7 +58,10 @@ CATEGORIES = (
         ActionSpec("key_single", "Клавиша", "Любая клавиша, например F13", key=True),
         ActionSpec("key_combo", "Комбинация клавиш", "Например Alt+Tab, Ctrl+Shift+M", key=True),
         ActionSpec("media_key", "Медиаклавиша", "Пауза, громкость, следующий трек — для всей системы", key=True),
-        ActionSpec("text_macro", "Текстовый макрос", "Вставить заранее заданный текст", stage="этап 7"),
+        ActionSpec("text_macro", "Текстовый макрос",
+                   "Напечатать заданный текст: любой язык, эмодзи, переносы строк"),
+        ActionSpec("macro", "Макрос", "Цепочка шагов: клавиши, текст, паузы — из раздела «Макросы»",
+                   stage="этап 7b"),
     )),
     Category("media", "Медиа", "Управление плеером в конкретном приложении — даже если играют несколько", (
         ActionSpec("media_play_pause", "Пауза / воспроизведение", "В выбранном приложении: Spotify, браузер…"),
@@ -108,6 +112,10 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return "key_combo" if len(view.keycaps) > 1 else "key_single"
     if view.kind == "media":
         return {"next": "media_next", "prev": "media_prev"}.get(view.command, "media_play_pause")
+    if view.kind == "text":
+        return "text_macro"
+    if view.kind == "macro":
+        return "macro"
     if view.kind == "preset":
         return {"next": "preset_next", "prev": "preset_prev"}.get(view.preset_target, "preset_switch")
     return None
@@ -139,6 +147,9 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
             rest["label"] = "Discord" if mute else "Discord звук"
         keys = old_keys or (DEFAULT_COMBO if mute else "ctrl+shift+d")
         return {"action": "key", "keys": keys, **rest}
+    if action_id == "text_macro":
+        text = old.get("text") if old.get("action") == "text" else None
+        return {"action": "text", "text": text or DEFAULT_TEXT, **rest}
     if action_id in ("preset_next", "preset_prev"):
         return {"action": "preset", "preset": action_id.removeprefix("preset_"), **rest}
     if action_id == "preset_switch":

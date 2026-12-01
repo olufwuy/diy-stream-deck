@@ -18,6 +18,7 @@ from typing import Callable, Optional
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMenu, QMessageBox,
+                               QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 import keys
@@ -133,6 +134,7 @@ class Inspector(QWidget):
     sessions_requested = Signal()        # нужен список запущенных плееров
     sessions_ready = Signal(object)      # list[SessionInfo] | None — приходит из потока медиа
     preset_target_chosen = Signal(str)   # «Переключить на пресет»: на какой
+    text_edited = Signal(str)            # «Текстовый макрос»: непустой текст
 
     def __init__(self):
         super().__init__()
@@ -250,6 +252,21 @@ class Inspector(QWidget):
             lambda i: self.preset_target_chosen.emit(self._preset_combo.itemData(i)))
         self._preset_combo_box = self._boxed("Пресет", self._preset_combo)
         self._preset_note = _label(name="Note", wrap=True)
+        # параметры «текстовый макрос»
+        self._text_edit = QPlainTextEdit()
+        self._text_edit.setObjectName("TextMacroEdit")
+        self._text_edit.setPlaceholderText("Текст, который напечатает кнопка")
+        self._text_edit.setFixedHeight(110)
+        self._text_edit.setTabChangesFocus(True)
+        self._text_edit.textChanged.connect(self._on_text_changed)
+        self._text_error = _label("Введите текст", "FieldError")
+        self._text_error.hide()
+        text_note = _label("Печатается как с клавиатуры, в любой раскладке; Enter — новая строка.", "Note", wrap=True)
+        text_note.setMinimumHeight(text_note.heightForWidth(INSPECTOR_WIDTH - 50))
+        self._text_panel = self._boxed("Текст", self._text_edit, self._text_error, text_note)
+        self._text_typing = False      # меняем поле сами — не считать это правкой
+        self._text_invalid = False     # человек стёр весь текст — такое не сохраняем
+
         self._preset_panel = QWidget()
         pp = QVBoxLayout(self._preset_panel)
         pp.setContentsMargins(0, 0, 0, 0)
@@ -327,6 +344,7 @@ class Inspector(QWidget):
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
         layout.addWidget(self._preset_panel)
+        layout.addWidget(self._text_panel)
         layout.addWidget(self._mode_box)
         layout.addWidget(self._light_box)
         layout.addStretch()
@@ -403,6 +421,16 @@ class Inspector(QWidget):
                 self._show_app_error(None)
             self._command_combo.setCurrentIndex(max(0, self._command_combo.findData(view.command)))
 
+        self._text_panel.setVisible(view.kind == "text")
+        # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
+        if view.kind == "text" and (changed_button or not self._text_invalid):
+            if self._text_edit.toPlainText() != view.text:
+                self._text_typing = True
+                self._text_edit.setPlainText(view.text)
+                self._text_typing = False
+            self._text_error.hide()
+            self._text_invalid = False
+
         self._preset_panel.setVisible(view.kind == "preset")
         if view.kind == "preset":
             is_step = view.preset_target in ("next", "prev")
@@ -452,16 +480,27 @@ class Inspector(QWidget):
             self._recorder.cancel()
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
                        self._command_combo, self._clear_button, self._record, self._media_key_combo,
-                       self._preset_combo,
+                       self._preset_combo, self._text_edit,
                        self._sessions_button, *self._swatches):
             widget.setEnabled(editable)
 
     def focus_main_field(self) -> None:
         """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
         edit = self._keys_edit if self._view.kind == "key" else self._app_edit if self._view.kind == "media" else None
+        if self._view.kind == "text":
+            edit = self._text_edit
         if edit:
             edit.setFocus()
             edit.selectAll()
+
+    def _on_text_changed(self) -> None:
+        if self._text_typing:
+            return
+        text = self._text_edit.toPlainText()
+        self._text_invalid = not text.strip()
+        self._text_error.setVisible(self._text_invalid)
+        if text.strip():
+            self.text_edited.emit(text)
 
     # --- внутреннее ---
 
@@ -665,6 +704,7 @@ class ButtonsPage(QWidget):
         ins.command_chosen.connect(lambda cmd: self._edit(lambda b: b.__setitem__("command", cmd)))
         ins.keys_recorded.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text)))
         ins.preset_target_chosen.connect(lambda pid: self._edit(lambda b: b.__setitem__("preset", pid)))
+        ins.text_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("text", text), typing=True))
         ins.change_requested.connect(self._open_picker)
         ins.sessions_requested.connect(self._ask_sessions)
         ins.clear_requested.connect(self._confirm_clear)

@@ -159,6 +159,15 @@ QLineEdit:focus {{ border-color: {ACCENT}; }}
 QLineEdit:read-only, QLineEdit:disabled {{ color: {TEXT_3}; }}
 QLineEdit[invalid="true"] {{ border-color: {ERROR}; }}
 #MonoEdit {{ font-family: {MONO_CSS}; font-size: 13px; }}
+#TextMacroEdit {{
+    padding: 8px 10px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: {BG_FIELD};
+    color: {TEXT};
+    selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
+}}
+#TextMacroEdit:focus {{ border-color: {ACCENT}; }}
+#TextMacroEdit:disabled {{ color: {TEXT_3}; }}
 #FieldError {{ font-size: 12px; color: {ERROR}; }}
 #Banner {{
     font-size: 12px; color: {WARN};
