@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, 
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 import keys
+import macros as macro_logic
 import presets as preset_logic
 from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
@@ -135,6 +136,8 @@ class Inspector(QWidget):
     sessions_ready = Signal(object)      # list[SessionInfo] | None — приходит из потока медиа
     preset_target_chosen = Signal(str)   # «Переключить на пресет»: на какой
     text_edited = Signal(str)            # «Текстовый макрос»: непустой текст
+    macro_chosen = Signal(str)           # «Макрос»: какой
+    open_macro_requested = Signal(str)   # «Открыть в «Макросах»»
 
     def __init__(self):
         super().__init__()
@@ -267,6 +270,20 @@ class Inspector(QWidget):
         self._text_typing = False      # меняем поле сами — не считать это правкой
         self._text_invalid = False     # человек стёр весь текст — такое не сохраняем
 
+        # параметры «макрос»
+        self._macro_combo = ComboBox()
+        self._macro_combo.activated.connect(lambda i: self.macro_chosen.emit(self._macro_combo.itemData(i)))
+        open_macro = QPushButton("Открыть в «Макросах»")
+        open_macro.setObjectName("LinkButton")
+        open_macro.setCursor(Qt.PointingHandCursor)
+        open_macro.clicked.connect(lambda: self.open_macro_requested.emit(self._view.macro))
+        self._macro_steps = _label(name="Note", wrap=True)
+        macro_row = QHBoxLayout()
+        macro_row.addWidget(self._macro_steps, 1)
+        macro_row.addWidget(open_macro, 0, Qt.AlignTop)
+        self._macro_panel = self._boxed("Макрос", self._macro_combo, macro_row)
+        self._macro_summaries: dict[str, str] = {}
+
         self._preset_panel = QWidget()
         pp = QVBoxLayout(self._preset_panel)
         pp.setContentsMargins(0, 0, 0, 0)
@@ -345,6 +362,7 @@ class Inspector(QWidget):
         layout.addWidget(self._media_panel)
         layout.addWidget(self._preset_panel)
         layout.addWidget(self._text_panel)
+        layout.addWidget(self._macro_panel)
         layout.addWidget(self._mode_box)
         layout.addWidget(self._light_box)
         layout.addStretch()
@@ -431,6 +449,12 @@ class Inspector(QWidget):
             self._text_error.hide()
             self._text_invalid = False
 
+        self._macro_panel.setVisible(view.kind == "macro")
+        if view.kind == "macro":
+            self._macro_combo.setCurrentIndex(max(0, self._macro_combo.findData(view.macro)))
+            self._macro_steps.setText(self._macro_summaries.get(view.macro, ""))
+            self._macro_steps.setMinimumHeight(self._macro_steps.heightForWidth(INSPECTOR_WIDTH - 200))
+
         self._preset_panel.setVisible(view.kind == "preset")
         if view.kind == "preset":
             is_step = view.preset_target in ("next", "prev")
@@ -465,6 +489,13 @@ class Inspector(QWidget):
             self._preset_combo.addItem(name, preset_id)
         self._preset_combo.setCurrentIndex(max(0, self._preset_combo.findData(current)))
 
+    def set_macros(self, items: list[tuple[str, str, str]]) -> None:
+        """Макросы (id, имя, краткое содержание шагов) для действия «Макрос»."""
+        self._macro_combo.clear()
+        for macro_id, name, _ in items:
+            self._macro_combo.addItem(name, macro_id)
+        self._macro_summaries = {macro_id: summary for macro_id, _, summary in items}
+
     def set_run_allowed(self, allowed: bool, tooltip: str) -> None:
         """«Выполнить сейчас» — только для пресета, который включён: выполняется то, что на устройстве."""
         self._run_allowed = allowed
@@ -480,7 +511,7 @@ class Inspector(QWidget):
             self._recorder.cancel()
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
                        self._command_combo, self._clear_button, self._record, self._media_key_combo,
-                       self._preset_combo, self._text_edit,
+                       self._preset_combo, self._text_edit, self._macro_combo,
                        self._sessions_button, *self._swatches):
             widget.setEnabled(editable)
 
@@ -616,6 +647,8 @@ def media_app_name(app_id: str) -> str:
 
 
 class ButtonsPage(QWidget):
+    open_macro_requested = Signal(str)   # показать макрос в разделе «Макросы»
+
     def __init__(self, save_config: Callable[[dict], None], run_button: Callable[[int], None],
                  request_media_sessions: Optional[Callable[[Callable], None]] = None,
                  preset_ops: Optional[PresetOps] = None):
@@ -705,6 +738,8 @@ class ButtonsPage(QWidget):
         ins.keys_recorded.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text)))
         ins.preset_target_chosen.connect(lambda pid: self._edit(lambda b: b.__setitem__("preset", pid)))
         ins.text_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("text", text), typing=True))
+        ins.macro_chosen.connect(lambda mid: self._edit(lambda b: b.__setitem__("macro", mid)))
+        ins.open_macro_requested.connect(self.open_macro_requested.emit)
         ins.change_requested.connect(self._open_picker)
         ins.sessions_requested.connect(self._ask_sessions)
         ins.clear_requested.connect(self._confirm_clear)
@@ -761,6 +796,10 @@ class ButtonsPage(QWidget):
             self._active = self._device_active
 
         self.inspector.set_presets([(pid, preset_title(data, pid)) for pid in presets])
+        self.inspector.set_macros([(mid, macro_logic.title(data, mid),
+                                    " → ".join(macro_logic.describe_step(s) for s in macro_logic.steps(data, mid)[:3])
+                                    + (" → …" if len(macro_logic.steps(data, mid)) > 3 else ""))
+                                   for mid in macro_logic.ids(data)])
         self._refresh_views()
         self._rebuild_tabs(presets)
         self._update_device_state()
@@ -846,12 +885,29 @@ class ButtonsPage(QWidget):
     def _apply_action(self, action_id: str) -> None:
         """Назначить выбранное в окне действие. Подпись, иконка и цвет кнопки сохраняются."""
         key = str(self._selected)
+        if action_id == "macro" and not macro_logic.ids(self._data):
+            self._assign_new_macro()
+            return
         self._edit_preset(lambda preset: preset.__setitem__(
             key, build_button(action_id, preset.get(key, {}), self._data, self._active)))
         if action_id in RECORD_AFTER_PICK:
             self.inspector.start_recording()
         else:
             self.inspector.focus_main_field()
+
+    def _assign_new_macro(self) -> None:
+        """Макросов ещё нет — создать «Макрос 1» и сразу назначить кнопке (настроить — в «Макросах»)."""
+        if not self._active or self._error:
+            return
+        key = str(self._selected)
+        data = copy.deepcopy(self._data)
+        macro_logic.create(data)
+        preset = data["presets"][self._active]
+        preset[key] = build_button("macro", preset.get(key, {}), data, self._active)
+        self._data = data
+        self._refresh_views()
+        self._save_timer.stop()
+        self._save()
 
     def _clear_selected(self) -> None:
         key = str(self._selected)

@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialog, QFrame, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialog, QFrame, QSpinBox, QWidget
 
 from gui import theme
 
@@ -19,6 +19,20 @@ class ComboBox(QComboBox):
 
     def wheelEvent(self, event: QWheelEvent) -> None:
         event.ignore()
+
+
+class SpinBox(QSpinBox):
+    """Поле числа без колёсика при наведении — как ComboBox: прокрутка уходит панели."""
+
+    def __init__(self, parent: QWidget = None):
+        super().__init__(parent)
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        if self.hasFocus():
+            super().wheelEvent(event)     # в фокусе (кликнули в поле) — колёсико меняет значение
+        else:
+            event.ignore()
 
 
 class Switch(QAbstractButton):

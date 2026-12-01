@@ -429,6 +429,49 @@ QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; im
 #PortCombo {{ font-family: {MONO_CSS}; font-size: 12px; min-height: 30px; }}
 #SettingPath {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 
+/* раздел «Макросы» */
+#MacroList {{ background: {BG_PANEL}; }}
+#MacroListScroll {{ background: {BG_PANEL}; border: 0; border-right: 1px solid {DIVIDER}; }}
+#MacroItem {{
+    border: 0; border-radius: 8px;
+    background: transparent;
+    text-align: left;
+}}
+#MacroItem:hover {{ background: {BG_CARD}; }}
+#MacroItem:checked {{ background: {BG_SELECTED}; }}
+#MacroItemTitle {{ font-size: 14px; background: transparent; }}
+#MacroItemSub {{ font-size: 12px; color: {TEXT_3}; background: transparent; }}
+#StepRow {{
+    background: {BG_CARD};
+    border: 1px solid {BORDER}; border-radius: 10px;
+}}
+#StepNumber {{
+    font-family: {MONO_CSS}; font-size: 12px; color: {TEXT_3};
+    min-width: 18px; background: transparent;
+}}
+#StepTool {{
+    min-width: 28px; max-width: 28px; min-height: 28px; max-height: 28px;
+    border: 0; border-radius: 6px; background: transparent;
+}}
+#StepTool:hover {{ background: {BG_SELECTED}; }}
+#StepTool:disabled {{ background: transparent; }}
+QSpinBox {{
+    min-height: 34px; min-width: 120px;
+    padding: 0 10px;
+    border: 1px solid {BORDER_FIELD}; border-radius: 8px;
+    background: {BG_FIELD};
+    color: {TEXT};
+    font-family: {MONO_CSS}; font-size: 13px;
+}}
+QSpinBox:focus {{ border-color: {ACCENT}; }}
+QSpinBox::up-button, QSpinBox::down-button {{ width: 0; border: 0; }}
+#DangerLink {{
+    border: 0; background: transparent;
+    color: #FF9B9B; font-size: 12px;
+    padding: 4px 6px;
+}}
+#DangerLink:hover {{ color: {ERROR}; }}
+
 /* окна подтверждения */
 QMessageBox {{ background: {BG_CARD}; }}
 QMessageBox QLabel {{ color: {TEXT}; }}

@@ -27,7 +27,7 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication
 
 from actions import ActionRunner
-from config import CONFIG_PATH, ConfigError, ConfigStore
+from config import CONFIG_PATH, ConfigError, ConfigStore, parse_macros
 from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
@@ -35,6 +35,7 @@ from gui.buttons_page import ButtonsPage
 from gui.device_page import DevicePage
 from gui.hotkeys import GlobalHotkeys
 from gui.preset_ops import PresetOps
+from gui.macros_page import MacrosPage
 from gui.presets_page import PresetsPage
 from gui.tray_icon import TrayIcon
 from gui.window import MainWindow
@@ -165,6 +166,22 @@ def main() -> int:
 
     presets_page.edit_requested.connect(edit_preset)
 
+    macros_page = MacrosPage(store.update)
+    window.set_page("macros", macros_page)
+
+    def run_macro(macro_id: str) -> None:
+        """«Проверить» в «Макросах» — тем же потоком, что и кнопки."""
+        steps = parse_macros(store.raw()).get(macro_id)
+        if steps is not None:
+            runner.macros.run(f"Макрос {macro_id!r} (проверка)", steps)
+
+    def open_macro(macro_id: str) -> None:
+        macros_page.select(macro_id)
+        window.show_section("macros")
+
+    macros_page.run_requested.connect(run_macro)
+    buttons_page.open_macro_requested.connect(open_macro)
+
     device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"))
     window.set_page("device", device_page)
     device_page.reconnect_requested.connect(reader.reconnect)
@@ -207,6 +224,7 @@ def main() -> int:
         data, error = store.raw(), store.error
         buttons_page.set_config(data, error)
         presets_page.set_config(data, error)
+        macros_page.set_config(data, error)
         active = presets.active(data)
         tray.set_presets([(pid, presets.title(data, pid), presets.color(data, pid)) for pid in presets.ids(data)],
                          active, enabled=not error)
@@ -250,6 +268,7 @@ def main() -> int:
 
     def shutdown() -> None:
         buttons_page.flush()        # не потерять подпись, набранную за последние полсекунды
+        macros_page.flush()
         hotkeys.unregister_all()
         config_timer.stop()
         reader.stop()

@@ -1,0 +1,626 @@
+"""Раздел «Макросы»: список макросов слева, редактор шагов справа.
+
+Шаг — «Клавиши» (комбинация, можно записать с клавиатуры), «Текст» (печатается в любой раскладке)
+или «Пауза» (мс). Изменения сохраняются сами (текст — через полсекунды после последнего символа);
+шаг с ошибкой не сохраняется и подсвечивается. «Проверить» запускает макрос через 3 секунды —
+чтобы успеть переключиться в нужное окно.
+
+Макета для этого раздела нет — сделан в стиле остальных (docs/design/README.md). Логика — app/macros.py.
+"""
+
+import copy
+import logging
+from typing import Callable, Optional
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
+                               QScrollArea, QVBoxLayout, QWidget)
+
+import keys
+import macros
+import presets
+from config import MAX_DELAY_MS, ConfigError
+from gui import icons, theme
+from gui.key_recorder import KeyRecorder
+from gui.widgets import SpinBox
+
+log = logging.getLogger("gui")
+
+LIST_WIDTH = 300
+EDITOR_MAX_WIDTH = 640
+TYPING_SAVE_MS = 500
+TEST_COUNTDOWN = 3
+
+STEP_TITLES = {"keys": "Клавиши", "text": "Текст", "delay": "Пауза"}
+NEW_STEPS = {"keys": {"type": "keys", "keys": "ctrl+v"},
+             "text": {"type": "text", "text": "Текст"},
+             "delay": {"type": "delay", "ms": 200}}
+
+UP_SVG = icons.LINE.format('<path d="m6 15 6-6 6 6"/>')
+DOWN_SVG = icons.LINE.format('<path d="m6 9 6 6 6-6"/>')
+CLOSE_SVG = icons.LINE.format('<path d="M6 6l12 12M18 6 6 18"/>')
+
+
+def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
+    label = QLabel(text)
+    if name:
+        label.setObjectName(name)
+    label.setWordWrap(wrap)
+    return label
+
+
+def _button(text: str, name: str = "DialogButton") -> QPushButton:
+    button = QPushButton(text)
+    button.setObjectName(name)
+    button.setCursor(Qt.PointingHandCursor)
+    return button
+
+
+def _repolish(widget: QWidget) -> None:
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+
+
+def plural(n: int, one: str, few: str, many: str) -> str:
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+class StepRow(QFrame):
+    """Один шаг макроса: номер, тип, кнопки ↑ ↓ ✕ и поле значения."""
+
+    changed = Signal(bool)       # True — правка текста/клавиш (сохранить с паузой), False — сразу
+    move_requested = Signal(int)
+    remove_requested = Signal()
+
+    def __init__(self, step: dict):
+        super().__init__()
+        self.setObjectName("StepRow")
+        self.kind = step.get("type", "text")
+        self._invalid = False
+
+        self._number = _label(name="StepNumber")
+        head = QHBoxLayout()
+        head.setSpacing(8)
+        head.addWidget(self._number)
+        head.addWidget(_label(STEP_TITLES.get(self.kind, "?"), "Chip"))
+        head.addStretch()
+        self._up = self._tool(UP_SVG, "Выше", lambda: self.move_requested.emit(-1))
+        self._down = self._tool(DOWN_SVG, "Ниже", lambda: self.move_requested.emit(1))
+        remove = self._tool(CLOSE_SVG, "Удалить шаг", self.remove_requested.emit)
+        for b in (self._up, self._down, remove):
+            head.addWidget(b)
+
+        self._error = _label(name="FieldError")
+        self._error.hide()
+        body = QVBoxLayout()
+        body.setSpacing(6)
+
+        if self.kind == "keys":
+            self._edit = QLineEdit(str(step.get("keys", "")))
+            self._edit.setObjectName("MonoEdit")
+            self._edit.setPlaceholderText("ctrl+shift+m")
+            self._edit.textEdited.connect(lambda _: self._emit(True))
+            self._recorder = KeyRecorder(self)
+            self._record = _button("  Записать", "RecordButton")
+            self._record.setIcon(QIcon(icons.render_svg(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3.5" '
+                f'fill="{theme.ERROR}"/></svg>', 7)))
+            self._record.setIconSize(QSize(7, 7))
+            self._record.clicked.connect(self._toggle_record)
+            self._recorder.active_changed.connect(self._on_recording)
+            self._recorder.preview.connect(lambda t: self._record.setText(t or "Нажмите…"))
+            self._recorder.recorded.connect(self._on_recorded)
+            row = QHBoxLayout()
+            row.setSpacing(8)
+            row.addWidget(self._edit, 1)
+            row.addWidget(self._record)
+            body.addLayout(row)
+        elif self.kind == "text":
+            self._edit = QPlainTextEdit(str(step.get("text", "")))
+            self._edit.setObjectName("TextMacroEdit")
+            self._edit.setFixedHeight(72)
+            self._edit.setTabChangesFocus(True)
+            self._edit.setPlaceholderText("Текст, который будет напечатан")
+            self._edit.textChanged.connect(lambda: self._emit(True))
+            body.addWidget(self._edit)
+        else:
+            self._spin = SpinBox()
+            self._spin.setObjectName("DelaySpin")
+            self._spin.setRange(0, MAX_DELAY_MS)
+            self._spin.setSingleStep(100)
+            self._spin.setSuffix(" мс")
+            self._spin.setValue(int(step.get("ms", 0)))
+            self._spin.valueChanged.connect(lambda _: self._emit(True))
+            row = QHBoxLayout()
+            row.addWidget(self._spin)
+            row.addStretch()
+            body.addLayout(row)
+        body.addWidget(self._error)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 10, 12)
+        layout.setSpacing(8)
+        layout.addLayout(head)
+        layout.addLayout(body)
+
+    def _tool(self, svg: str, tip: str, slot) -> QPushButton:
+        button = QPushButton()
+        button.setObjectName("StepTool")
+        button.setIcon(icons.icon_from_svg(svg, 14))
+        button.setIconSize(QSize(14, 14))
+        button.setToolTip(tip)
+        button.setCursor(Qt.PointingHandCursor)
+        button.clicked.connect(slot)
+        return button
+
+    def set_position(self, index: int, total: int) -> None:
+        self._number.setText(str(index + 1))
+        self._up.setEnabled(index > 0)
+        self._down.setEnabled(index < total - 1)
+
+    def value(self) -> Optional[dict]:
+        """Шаг для config.json или None, если в нём ошибка (ошибка тут же показывается)."""
+        error = None
+        if self.kind == "keys":
+            text = self._edit.text().strip()
+            try:
+                keys.parse_keys(text)
+            except ValueError as exc:
+                error = str(exc).capitalize()
+            step = {"type": "keys", "keys": text}
+        elif self.kind == "text":
+            text = self._edit.toPlainText()
+            if not text.strip():
+                error = "Введите текст"
+            step = {"type": "text", "text": text}
+        else:
+            step = {"type": "delay", "ms": self._spin.value()}
+        self._invalid = error is not None
+        self._error.setText(error or "")
+        self._error.setVisible(self._invalid)
+        if self.kind in ("keys", "text"):
+            self._edit.setProperty("invalid", self._invalid)
+            _repolish(self._edit)
+        return None if self._invalid else step
+
+    def focus_value(self) -> None:
+        if self.kind == "delay":
+            self._spin.setFocus()
+            self._spin.selectAll()
+        else:
+            self._edit.setFocus()
+            self._edit.selectAll()
+
+    def start_recording(self) -> None:
+        if self.kind == "keys":
+            self._recorder.start()
+
+    def _emit(self, typing: bool) -> None:
+        self.changed.emit(typing)
+
+    def _toggle_record(self) -> None:
+        if self._recorder.active:
+            self._recorder.cancel()
+        else:
+            self._recorder.start()
+
+    def _on_recording(self, active: bool) -> None:
+        self._record.setProperty("recording", active)
+        _repolish(self._record)
+        self._record.setText("Нажмите…" if active else "  Записать")
+
+    def _on_recorded(self, text: str) -> None:
+        self._edit.setText(text)
+        self._emit(False)
+
+
+class MacroItem(QPushButton):
+    """Строка списка: название, сколько шагов, где используется."""
+
+    def __init__(self, name: str, summary: str):
+        super().__init__()
+        self.setObjectName("MacroItem")
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        title = _label(name, "MacroItemTitle")
+        sub = _label(summary, "MacroItemSub")
+        for widget in (title, sub):
+            widget.setAttribute(Qt.WA_TransparentForMouseEvents)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 9, 12, 9)
+        layout.setSpacing(2)
+        layout.addWidget(title)
+        layout.addWidget(sub)
+
+
+class MacrosPage(QWidget):
+    run_requested = Signal(str)        # «Проверить»: выполнить макрос (id) — main.py отдаёт его MacroWorker
+
+    def __init__(self, update: Callable[[Callable[[dict], None]], None]):
+        """update — ConfigStore.update (атомарное изменение конфига)."""
+        super().__init__()
+        self._update = update
+        self._data: dict = {}
+        self._error: Optional[str] = None
+        self._selected: Optional[str] = None
+        self._rows: list[StepRow] = []
+        self._sent_steps: Optional[list] = None   # что мы сами последним записали — своё сохранение не перерисовываем
+        self._pending = False
+        self._save_timer = QTimer(self)
+        self._save_timer.setSingleShot(True)
+        self._save_timer.timeout.connect(self.flush)
+        self._countdown = 0
+        self._countdown_timer = QTimer(self)
+        self._countdown_timer.timeout.connect(self._tick)
+
+        # --- шапка ---
+        header = QWidget()
+        header.setObjectName("PageHeader")
+        header.setAttribute(Qt.WA_StyledBackground)
+        header.setFixedHeight(77)
+        self._new = _button("Новый макрос", "PrimaryButton")
+        self._new.clicked.connect(self._create)
+        head = QHBoxLayout(header)
+        head.setContentsMargins(28, 18, 28, 18)
+        head.addWidget(_label("Макросы", "PageTitle"))
+        head.addStretch()
+        head.addWidget(self._new)
+
+        # --- список ---
+        self._list = QVBoxLayout()
+        self._list.setSpacing(4)
+        list_panel = QWidget()
+        list_panel.setObjectName("MacroList")
+        list_panel.setAttribute(Qt.WA_StyledBackground)
+        lp = QVBoxLayout(list_panel)
+        lp.setContentsMargins(12, 16, 12, 16)
+        lp.addLayout(self._list)
+        lp.addStretch()
+        list_scroll = QScrollArea()
+        list_scroll.setObjectName("MacroListScroll")
+        list_scroll.setWidget(list_panel)
+        list_scroll.setWidgetResizable(True)
+        list_scroll.setFrameShape(QFrame.NoFrame)
+        list_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        list_scroll.setFixedWidth(LIST_WIDTH)
+
+        # --- редактор ---
+        self._banner = _label(name="Banner", wrap=True)
+        self._banner.hide()
+        self._name = QLineEdit()
+        self._name.setPlaceholderText("Название макроса")
+        self._name.textEdited.connect(self._on_name_edited)
+        self._name.editingFinished.connect(self.flush)
+        self._usage = _label(name="Note", wrap=True)
+        self._steps = QVBoxLayout()
+        self._steps.setSpacing(8)
+        add_row = QHBoxLayout()
+        add_row.setSpacing(8)
+        for kind, text in (("keys", "+ Клавиши"), ("text", "+ Текст"), ("delay", "+ Пауза")):
+            b = _button(text)
+            b.clicked.connect(lambda _=False, k=kind: self._add_step(k))
+            add_row.addWidget(b)
+        add_row.addStretch()
+        self._test = _button("Проверить", "SecondaryButton")
+        self._test.setToolTip("Выполнить макрос через 3 секунды — успейте переключиться в нужное окно")
+        self._test.clicked.connect(self._start_test)
+        self._test_note = _label(name="Note", wrap=True)
+        duplicate = _button("Дублировать", "LinkButton")
+        duplicate.clicked.connect(self._duplicate)
+        delete = _button("Удалить макрос", "DangerLink")
+        delete.clicked.connect(self._delete)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self._test)
+        bottom.addStretch()
+        bottom.addWidget(duplicate)
+        bottom.addWidget(delete)
+
+        editor = QWidget()
+        editor.setMaximumWidth(EDITOR_MAX_WIDTH)
+        ed = QVBoxLayout(editor)
+        ed.setContentsMargins(0, 0, 0, 0)
+        ed.setSpacing(14)
+        ed.addWidget(self._banner)
+        ed.addWidget(_label("Название", "FieldLabel"))
+        ed.addWidget(self._name)
+        ed.addWidget(self._usage)
+        ed.addWidget(_label("Шаги — выполняются по порядку", "FieldLabel"))
+        ed.addLayout(self._steps)
+        ed.addLayout(add_row)
+        ed.addSpacing(6)
+        ed.addLayout(bottom)
+        ed.addWidget(self._test_note)
+        self._editor = editor
+
+        self._empty = QWidget()
+        em = QVBoxLayout(self._empty)
+        em.addStretch()
+        em.addWidget(_label("Макросов пока нет", "PlaceholderTitle"), 0, Qt.AlignCenter)
+        text = _label("Макрос — цепочка шагов: нажать клавиши, напечатать текст, подождать. "
+                      "Его можно назначить кнопке действием «Макрос».", "PlaceholderText", wrap=True)
+        text.setAlignment(Qt.AlignCenter)
+        text.setFixedWidth(380)
+        text.setMinimumHeight(text.heightForWidth(380))
+        em.addWidget(text, 0, Qt.AlignCenter)
+        create = _button("Создать макрос", "PrimaryButton")
+        create.clicked.connect(self._create)
+        em.addWidget(create, 0, Qt.AlignCenter)
+        em.addStretch()
+
+        content = QWidget()
+        content.setObjectName("PresetsList")
+        cl = QVBoxLayout(content)
+        cl.setContentsMargins(28, 24, 28, 24)
+        cl.addWidget(editor)
+        cl.addWidget(self._empty, 1)
+        cl.addStretch()
+        editor_scroll = QScrollArea()
+        editor_scroll.setObjectName("PresetsScroll")
+        editor_scroll.setWidget(content)
+        editor_scroll.setWidgetResizable(True)
+        editor_scroll.setFrameShape(QFrame.NoFrame)
+        editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(list_scroll)
+        body.addWidget(editor_scroll, 1)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(header)
+        layout.addLayout(body, 1)
+
+        self.set_config({}, None)
+
+    # --- данные извне ---
+
+    def set_config(self, data: dict, error: Optional[str]) -> None:
+        self._data = data
+        self._error = error
+        all_ids = macros.ids(data)
+        if self._selected not in all_ids:
+            self._selected = all_ids[0] if all_ids else None
+            self._sent_steps = None
+            self._drop_pending()
+        self._rebuild_list()
+
+        has = self._selected is not None
+        self._editor.setVisible(has)
+        self._empty.setVisible(not has)
+        self._new.setEnabled(not error)
+        self._banner.setText("В config.json ошибка — исправьте файл, и макросы снова можно будет менять."
+                             if error else "")
+        self._banner.setVisible(bool(error))
+        self._editor.setEnabled(not error)
+        if not has:
+            return
+
+        # Шаги перерисовываем, только если в файле не то, что мы сами записали (выбрали другой макрос
+        # или config.json поменяли снаружи) — иначе пропало бы недописанное в поле с ошибкой.
+        steps = macros.steps(data, self._selected)
+        if self._sent_steps is None or steps != self._sent_steps:
+            self._drop_pending()          # снаружи поменяли, пока ждали паузы в наборе — побеждает файл
+            self._build_steps(steps)
+            self._sent_steps = copy.deepcopy(steps)
+        if self._name.text() != macros.title(data, self._selected) and not self._name.hasFocus():
+            self._name.setText(macros.title(data, self._selected))
+        refs = macros.references(data, self._selected)
+        if refs:
+            where = ", ".join(f"кнопка {n} в «{presets.title(data, p)}»" for p, n in refs[:4])
+            self._usage.setText(f"Запускается: {where}" + (f" и ещё {len(refs) - 4}" if len(refs) > 4 else ""))
+        else:
+            self._usage.setText("Пока не назначен кнопке — выберите кнопке действие «Макрос».")
+
+    def select(self, macro_id: str) -> None:
+        if macro_id in macros.ids(self._data) and macro_id != self._selected:
+            self.flush()
+            self._selected = macro_id
+            self._sent_steps = None
+            self._name.setText(macros.title(self._data, macro_id))
+            self.set_config(self._data, self._error)
+
+    def flush(self) -> None:
+        self._save_timer.stop()
+        if self._pending:
+            self._save()
+
+    # --- список ---
+
+    def _rebuild_list(self) -> None:
+        while self._list.count():
+            widget = self._list.takeAt(0).widget()
+            if widget:
+                widget.hide()
+                widget.deleteLater()
+        for macro_id in macros.ids(self._data):
+            steps = macros.steps(self._data, macro_id)
+            refs = len(macros.references(self._data, macro_id))
+            summary = f"{len(steps)} {plural(len(steps), 'шаг', 'шага', 'шагов')}"
+            summary += f" · {refs} {plural(refs, 'кнопка', 'кнопки', 'кнопок')}" if refs else " · не назначен"
+            item = MacroItem(macros.title(self._data, macro_id), summary)
+            item.setChecked(macro_id == self._selected)
+            item.clicked.connect(lambda _=False, mid=macro_id: self._on_item(mid))
+            self._list.addWidget(item)
+
+    def _on_item(self, macro_id: str) -> None:
+        if macro_id == self._selected:
+            self._rebuild_list()           # вернуть отметку выбранного
+            return
+        self.select(macro_id)
+
+    # --- шаги ---
+
+    def _build_steps(self, steps: list) -> None:
+        for row in self._rows:
+            row.hide()
+            row.deleteLater()
+        self._rows = []
+        for step in steps:
+            self._append_row(step)
+        self._renumber()
+
+    def _append_row(self, step: dict) -> StepRow:
+        row = StepRow(step)
+        row.changed.connect(self._on_step_changed)
+        row.move_requested.connect(lambda delta, r=row: self._move(r, delta))
+        row.remove_requested.connect(lambda r=row: self._remove(r))
+        self._rows.append(row)
+        self._steps.addWidget(row)
+        return row
+
+    def _renumber(self) -> None:
+        for i, row in enumerate(self._rows):
+            row.set_position(i, len(self._rows))
+
+    def _current_steps(self, valid_only: bool = True) -> Optional[list]:
+        """Шаги из редактора; None — есть шаг с ошибкой (если valid_only)."""
+        values = [row.value() for row in self._rows]
+        if valid_only and any(v is None for v in values):
+            return None
+        return values
+
+    def _add_step(self, kind: str) -> None:
+        row = self._append_row(copy.deepcopy(NEW_STEPS[kind]))
+        self._renumber()
+        self._save_now()
+        if kind == "keys":
+            row.start_recording()
+        else:
+            row.focus_value()
+
+    def _move(self, row: StepRow, delta: int) -> None:
+        index = self._rows.index(row)
+        target = index + delta
+        if not 0 <= target < len(self._rows):
+            return
+        self._rows.insert(target, self._rows.pop(index))
+        self._steps.removeWidget(row)
+        self._steps.insertWidget(target, row)
+        self._renumber()
+        self._save_now()
+
+    def _remove(self, row: StepRow) -> None:
+        self._rows.remove(row)
+        row.hide()
+        row.deleteLater()
+        self._renumber()
+        self._save_now()
+
+    def _on_step_changed(self, typing: bool) -> None:
+        if typing:
+            self._pending = True
+            self._save_timer.start(TYPING_SAVE_MS)
+        else:
+            self._save_now()
+
+    def _on_name_edited(self, text: str) -> None:
+        if text.strip():
+            self._pending = True
+            self._save_timer.start(TYPING_SAVE_MS)
+
+    # --- сохранение ---
+
+    def _drop_pending(self) -> None:
+        self._pending = False
+        self._save_timer.stop()
+
+    def _save_now(self) -> None:
+        self._save_timer.stop()
+        self._save()
+
+    def _save(self) -> None:
+        self._pending = False
+        macro_id = self._selected
+        if macro_id is None or self._error:
+            return
+        steps = self._current_steps()
+        name = self._name.text().strip()
+        if steps is None:
+            return                         # шаг с ошибкой — не сохраняем, он подсвечен
+
+        def mutate(data: dict) -> None:
+            macros.set_steps(data, macro_id, steps)
+            if name:
+                macros.rename(data, macro_id, name)
+
+        self._sent_steps = copy.deepcopy(steps)
+        self._apply(mutate)
+
+    def _apply(self, mutate: Callable[[dict], None]) -> bool:
+        try:
+            self._update(mutate)
+        except (ConfigError, OSError, KeyError) as exc:
+            log.error("Макросы: не сохранено: %s", exc)
+            self._test_note.setText(f"Не сохранено: {exc}")
+            return False
+        return True
+
+    # --- макросы целиком ---
+
+    def _create(self) -> None:
+        self.flush()
+        created: list[str] = []
+        if self._apply(lambda d: created.append(macros.create(d))):
+            self.select(created[0])
+            self._name.setFocus()
+            self._name.selectAll()
+
+    def _duplicate(self) -> None:
+        if not self._selected:
+            return
+        self.flush()
+        created: list[str] = []
+        source = self._selected
+        if self._apply(lambda d: created.append(macros.duplicate(d, source))):
+            self.select(created[0])
+
+    def _delete(self) -> None:
+        macro_id = self._selected
+        if not macro_id:
+            return
+        name = macros.title(self._data, macro_id)
+        refs = macros.references(self._data, macro_id)
+        text = f"Удалить макрос «{name}»?"
+        if refs:
+            text += f"\n\nКнопки, которые его запускают, станут пустыми ({len(refs)})."
+        box = QMessageBox(QMessageBox.Question, "Удалить макрос", text, QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText("Удалить")
+        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.setDefaultButton(QMessageBox.Cancel)
+        if box.exec() != QMessageBox.Yes:
+            return
+        self._drop_pending()
+        self._apply(lambda d: macros.delete(d, macro_id))
+
+    # --- «Проверить» ---
+
+    def _start_test(self) -> None:
+        self.flush()
+        if self._current_steps() is None:
+            self._test_note.setText("Сначала исправьте шаг с ошибкой.")
+            return
+        self._countdown = TEST_COUNTDOWN
+        self._test.setEnabled(False)
+        self._tick_text()
+        self._countdown_timer.start(1000)
+
+    def _tick(self) -> None:
+        self._countdown -= 1
+        if self._countdown > 0:
+            self._tick_text()
+            return
+        self._countdown_timer.stop()
+        self._test.setEnabled(True)
+        self._test_note.setText("Выполняю…")
+        if self._selected:
+            self.run_requested.emit(self._selected)
+
+    def _tick_text(self) -> None:
+        self._test_note.setText(f"Через {self._countdown}… переключитесь в окно, где макрос должен сработать.")

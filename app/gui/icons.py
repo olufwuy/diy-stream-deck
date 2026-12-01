@@ -20,6 +20,7 @@ ICONS = {
                             '<rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/>'
                             '<rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>'),
     "presets": LINE.format('<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
+    "macros": LINE.format('<path d="M4 6h11M4 11h11M4 16h6"/><path d="m15 14 5 3-5 3v-6Z"/>'),
     "integrations": LINE.format('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8ZM12 17v4"/>'),
     "device": LINE.format('<rect x="6" y="6" width="12" height="12" rx="2"/>'
                            '<path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>'),

@@ -8,6 +8,7 @@
 from dataclasses import dataclass
 from typing import Optional
 
+import macros
 import presets
 from gui.describe import ButtonView
 
@@ -60,8 +61,7 @@ CATEGORIES = (
         ActionSpec("media_key", "Медиаклавиша", "Пауза, громкость, следующий трек — для всей системы", key=True),
         ActionSpec("text_macro", "Текстовый макрос",
                    "Напечатать заданный текст: любой язык, эмодзи, переносы строк"),
-        ActionSpec("macro", "Макрос", "Цепочка шагов: клавиши, текст, паузы — из раздела «Макросы»",
-                   stage="этап 7b"),
+        ActionSpec("macro", "Макрос", "Цепочка шагов: клавиши, текст, паузы — из раздела «Макросы»"),
     )),
     Category("media", "Медиа", "Управление плеером в конкретном приложении — даже если играют несколько", (
         ActionSpec("media_play_pause", "Пауза / воспроизведение", "В выбранном приложении: Spotify, браузер…"),
@@ -147,6 +147,13 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
             rest["label"] = "Discord" if mute else "Discord звук"
         keys = old_keys or (DEFAULT_COMBO if mute else "ctrl+shift+d")
         return {"action": "key", "keys": keys, **rest}
+    if action_id == "macro":
+        all_macros = macros.ids(data or {})
+        old_macro = old.get("macro") if old.get("action") == "macro" else None
+        target = old_macro if old_macro in all_macros else (all_macros[0] if all_macros else None)
+        if target is None:
+            raise ValueError("макросов ещё нет")
+        return {"action": "macro", "macro": target, **rest}
     if action_id == "text_macro":
         text = old.get("text") if old.get("action") == "text" else None
         return {"action": "text", "text": text or DEFAULT_TEXT, **rest}
