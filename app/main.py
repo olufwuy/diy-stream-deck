@@ -33,6 +33,7 @@ from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
 from gui.buttons_page import ButtonsPage
 from gui.device_page import DevicePage
+from gui.hotkeys import GlobalHotkeys
 from gui.preset_ops import PresetOps
 from gui.presets_page import PresetsPage
 from gui.tray_icon import TrayIcon
@@ -93,16 +94,16 @@ def main() -> int:
     # --- ядро ---
     store = ConfigStore()
     media = MediaController()
-    switched_by_device = threading.Event()   # для текста уведомления о смене пресета
+    switch_source = [""]   # кто сменил пресет: "device" / "hotkey" — для текста уведомления
 
     def switch_preset(target: str) -> None:
         """Кнопка «Следующий пресет» / «Переключить на пресет». Вызывается из потока порта —
         update() атомарный, а окно и трей узнают о смене через on_change → сигнал."""
-        switched_by_device.set()
+        switch_source[0] = "device"
         try:
             store.update(lambda data: presets.set_active(data, presets.resolve(data, target)))
         except (ConfigError, OSError, KeyError) as exc:
-            switched_by_device.clear()
+            switch_source[0] = ""
             log.warning("Пресет не переключён: %s", exc)
 
     runner = ActionRunner(store, media, switch_preset=switch_preset)
@@ -123,9 +124,10 @@ def main() -> int:
         bridge.device_status.emit(port)
 
     reader = DeviceReader(on_event, on_status)
+    settings = Settings()
+    reader.preferred_port = settings.get("port") or None
 
     # --- интерфейс ---
-    settings = Settings()
     window = MainWindow()
     window.close_to_tray = settings.get("close_to_tray")
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
@@ -163,13 +165,32 @@ def main() -> int:
 
     presets_page.edit_requested.connect(edit_preset)
 
-    device_page = DevicePage(get_busy_port=lambda: reader.busy_port)
+    device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"))
     window.set_page("device", device_page)
     device_page.reconnect_requested.connect(reader.reconnect)
     device_page.suppress_changed.connect(lambda on: suppress_actions.set() if on else suppress_actions.clear())
     bridge.device_status.connect(device_page.set_port)
 
-    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH)
+    def choose_port(port: str) -> None:
+        settings.set("port", port)
+        reader.set_preferred_port(port or None)
+
+    device_page.port_chosen.connect(choose_port)
+
+    hotkeys = GlobalHotkeys()
+
+    def preset_by_number(number: int) -> None:
+        order = presets.ids(store.raw())
+        if 1 <= number <= len(order):
+            switch_source[0] = "hotkey"
+            if not preset_ops.activate(order[number - 1]):
+                switch_source[0] = ""
+
+    hotkeys.open_requested.connect(window.bring_to_front)
+    hotkeys.preset_requested.connect(preset_by_number)
+    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys)
+    presets_page.set_hotkeys_enabled(settings.get("hotkey_presets"))
+    settings_page.preset_hotkeys_changed.connect(presets_page.set_hotkeys_enabled)
     window.set_page("settings", settings_page)
     settings_page.close_to_tray_changed.connect(lambda on: setattr(window, "close_to_tray", on))
     settings_page.notifications_changed.connect(lambda on: setattr(tray, "notifications_enabled", on))
@@ -190,11 +211,10 @@ def main() -> int:
         tray.set_presets([(pid, presets.title(data, pid), presets.color(data, pid)) for pid in presets.ids(data)],
                          active, enabled=not error)
         # Пресет сменился, а окна не видно (трей, позже — кнопка на устройстве) — сказать об этом.
-        by_device = switched_by_device.is_set()
-        switched_by_device.clear()
+        source, switch_source[0] = switch_source[0], ""
         if last_active[0] is not None and active != last_active[0] and not window.isActiveWindow():
-            tray.notify(f"Пресет «{presets.title(data, active)}»",
-                        "Включён кнопкой на устройстве" if by_device else "Включён")
+            how = {"device": "Включён кнопкой на устройстве", "hotkey": "Включён горячей клавишей"}
+            tray.notify(f"Пресет «{presets.title(data, active)}»", how.get(source, "Включён"))
         last_active[0] = active
         refresh_status()
 
@@ -230,6 +250,7 @@ def main() -> int:
 
     def shutdown() -> None:
         buttons_page.flush()        # не потерять подпись, набранную за последние полсекунды
+        hotkeys.unregister_all()
         config_timer.stop()
         reader.stop()
         runner.release_all()

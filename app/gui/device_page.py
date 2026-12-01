@@ -19,6 +19,7 @@ from serial.tools import list_ports
 
 from config import BUTTON_COUNT
 from gui import theme
+from gui.widgets import ComboBox
 
 LOG_LINES = 300
 USED_PINS = "GP2–GP9"
@@ -91,9 +92,52 @@ class InfoRows(QWidget):
         self._values[key] = label
         return label
 
+    def add_widget(self, name: str, widget: QWidget) -> None:
+        row = QWidget()
+        row.setObjectName("InfoRow")
+        row.setAttribute(Qt.WA_StyledBackground)
+        line = QHBoxLayout(row)
+        line.setContentsMargins(0, 5, 0, 5)
+        line.addWidget(_label(name, "InfoName"))
+        line.addStretch()
+        line.addWidget(widget)
+        self._layout.addWidget(row)
+
     def set(self, key: str, value: str, tooltip: str = "") -> None:
         self._values[key].setText(value)
         self._values[key].setToolTip(tooltip)
+
+
+class PortCombo(ComboBox):
+    """«Авто» + COM-порты; список обновляется при каждом открытии (USB могли вставить/вынуть)."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("PortCombo")
+        self.setSizeAdjustPolicy(ComboBox.AdjustToContents)   # компактно справа, как в макете
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def fill(self, chosen: str) -> None:
+        self.blockSignals(True)
+        self.clear()
+        self.addItem("Авто — Pico по USB", "")
+        devices = []
+        for info in sorted(list_ports.comports(), key=lambda i: i.device):
+            if info.vid in BOARD_NAMES:
+                short = "Pico"
+            else:   # «Стандартный последовательный порт (COM3)» → без хвоста, коротко
+                short = (info.description or "USB").split(" (")[0][:22]
+            self.addItem(f"{info.device} · {short}", info.device)
+            self.setItemData(self.count() - 1, BOARD_NAMES.get(info.vid or 0, info.description), Qt.ToolTipRole)
+            devices.append(info.device)
+        if chosen and chosen not in devices:          # выбранный порт сейчас не подключён
+            self.addItem(f"{chosen} · не найден", chosen)
+        self.setCurrentIndex(max(0, self.findData(chosen)))
+        self.blockSignals(False)
+
+    def showPopup(self) -> None:
+        self.fill(self.currentData() or "")
+        super().showPopup()
 
 
 class TestGrid(QWidget):
@@ -139,9 +183,12 @@ class DevicePage(QWidget):
     reconnect_requested = Signal()
     suppress_changed = Signal(bool)    # True — не выполнять действия (идёт тест)
 
-    def __init__(self, get_busy_port: Callable[[], Optional[str]] = lambda: None):
+    port_chosen = Signal(str)          # "" — авто, иначе COM-порт
+
+    def __init__(self, get_busy_port: Callable[[], Optional[str]] = lambda: None, chosen_port: str = ""):
         super().__init__()
         self._get_busy_port = get_busy_port
+        self._chosen_port = chosen_port
         self._port: Optional[str] = None
         self._log: deque[str] = deque(maxlen=LOG_LINES)
         self._pressed_at: dict[int, float] = {}
@@ -177,7 +224,10 @@ class DevicePage(QWidget):
         connection = Card("Подключение", self._status)
         self._info = InfoRows()
         self._info.add("board", "Плата")
-        self._info.add("port", "COM-порт", mono=True)
+        self._port_combo = PortCombo()
+        self._port_combo.fill(chosen_port)
+        self._port_combo.activated.connect(self._on_port_chosen)
+        self._info.add_widget("COM-порт", self._port_combo)
         self._info.add("interfaces", "Интерфейсы", "COM — события кнопок")
         self._info.add("reconnect", "Переподключение", "автоматически, каждые 2 с")
         connection.body.addWidget(self._info)
@@ -306,21 +356,23 @@ class DevicePage(QWidget):
     def _refresh_status(self) -> None:
         busy = self._get_busy_port() if self._port is None else None
         if self._port:
-            color, text = theme.OK, "Подключено"
+            color, text = theme.OK, f"Подключено · {self._port}"
             board, ids = port_info(self._port)
             self._info.set("board", board or "Raspberry Pi Pico", ids)
-            self._info.set("port", f"Авто · {self._port}", ids)
             self._hint.setText("")
         elif busy:
             color, text = theme.WARN, "Порт занят"
-            self._info.set("board", "Pico найдена")
-            self._info.set("port", f"{busy} · занят")
+            self._info.set("board", "найдена")
             self._hint.setText(f"{busy} открыт другой программой — закройте монитор порта Arduino IDE или второй "
                                "экземпляр программы. Подключусь сам, как только порт освободится.")
+        elif self._chosen_port:
+            color, text = theme.TEXT_3, f"Жду {self._chosen_port}…"
+            self._info.set("board", "не найдена")
+            self._hint.setText(f"Выбран порт {self._chosen_port}, сейчас его нет. Подключите устройство или "
+                               "верните «Авто» — тогда Pico найдётся сама по USB.")
         else:
             color, text = theme.TEXT_3, "Ищу Pico…"
             self._info.set("board", "не найдена")
-            self._info.set("port", "Авто · —")
             self._hint.setText("Ищу плату по USB (VID 2E8A или 239A:CAFE) каждые 2 с. Проверьте кабель: "
                                "он должен передавать данные, а не только питание.")
         self._hint.setVisible(bool(self._hint.text()))
@@ -334,6 +386,15 @@ class DevicePage(QWidget):
     def _clear_log(self) -> None:
         self._log.clear()
         self._log_view.clear()
+
+    def _on_port_chosen(self, index: int) -> None:
+        port = self._port_combo.itemData(index) or ""
+        if port == self._chosen_port:
+            return
+        self._chosen_port = port
+        self._add_log(f"порт: {port or 'авто'}")
+        self.port_chosen.emit(port)
+        self._refresh_status()
 
     def _on_reconnect(self) -> None:
         self._add_log("переподключаюсь…")

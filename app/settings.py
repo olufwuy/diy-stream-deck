@@ -18,6 +18,9 @@ SETTINGS_PATH = Path(__file__).with_name("settings.json")
 DEFAULTS: dict[str, Any] = {
     "close_to_tray": True,      # крестик окна — в трей, а не выход
     "notifications": True,      # уведомления в трее
+    "hotkey_open": True,        # Ctrl+Alt+D — открыть окно
+    "hotkey_presets": False,    # Ctrl+Alt+1…9 — пресет по порядку
+    "port": "",                 # COM-порт, выбранный вручную; "" — искать Pico по USB
 }
 
 

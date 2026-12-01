@@ -1,7 +1,8 @@
 """Раздел «Настройки»: общие переключатели, запуск без терминала, конфигурация (папка, экспорт, импорт).
 
 Макет — docs/design/source/6 · Настройки.pdf, разметка — Settings.dc.html.
-Шаг 6a. Глобальные горячие клавиши и ручной выбор COM-порта — шаг 6b.
+Горячие клавиши (6b) регистрируются здесь же — через gui/hotkeys.GlobalHotkeys; если сочетание занято
+другой программой, это видно прямо в строке.
 """
 
 import logging
@@ -20,6 +21,7 @@ import system
 from config import ConfigError, ConfigStore, dump_config, parse_config, read_json
 from settings import Settings
 from gui import APP_VERSION, icons
+from gui.hotkeys import OPEN_TEXT, PRESETS_TEXT, GlobalHotkeys
 from gui.tray_icon import open_in_editor
 from gui.widgets import ComboBox, Switch
 
@@ -93,10 +95,13 @@ class SettingRow(QWidget):
 class SettingsPage(QWidget):
     close_to_tray_changed = Signal(bool)
     notifications_changed = Signal(bool)
+    preset_hotkeys_changed = Signal(bool)
 
-    def __init__(self, settings: Settings, store: ConfigStore, config_path: Path, log_path: Path):
+    def __init__(self, settings: Settings, store: ConfigStore, config_path: Path, log_path: Path,
+                 hotkeys: Optional[GlobalHotkeys] = None):
         super().__init__()
         self._settings = settings
+        self._hotkeys = hotkeys
         self._store = store
         self._config_path = config_path
         self._log_path = log_path
@@ -146,11 +151,18 @@ class SettingsPage(QWidget):
         ])
         launch.layout().addWidget(self._launch_status)
 
-        # --- горячие клавиши (6b) ---
-        hotkeys = self._section("Горячие клавиши программы", [
-            SettingRow("Открыть окно настройки", "Ctrl+Alt+D", None, "скоро"),
-            SettingRow("Пресет 1 / 2 / 3…", "Ctrl+Alt+1…9 — по порядку пресетов", None, "скоро"),
-        ])
+        # --- горячие клавиши ---
+        self._hk_open = Switch(settings.get("hotkey_open"))
+        self._hk_open.toggled.connect(lambda on: self._on_hotkey("hotkey_open", on))
+        self._hk_presets = Switch(settings.get("hotkey_presets"))
+        self._hk_presets.toggled.connect(lambda on: self._on_hotkey("hotkey_presets", on))
+        self._hk_open_row = SettingRow("Открыть окно настройки", OPEN_TEXT, self._hk_open)
+        self._hk_presets_row = SettingRow("Пресет 1 / 2 / 3…", f"{PRESETS_TEXT} — по порядку карточек в «Пресетах»",
+                                          self._hk_presets)
+        hotkeys = self._section("Горячие клавиши программы", [self._hk_open_row, self._hk_presets_row])
+        if self._hotkeys is None:
+            for switch in (self._hk_open, self._hk_presets):
+                switch.setEnabled(False)
 
         # --- конфигурация ---
         card = QFrame()
@@ -219,6 +231,8 @@ class SettingsPage(QWidget):
         layout.addWidget(header)
         layout.addWidget(scroll, 1)
 
+        self.apply_hotkeys()
+
     @staticmethod
     def _section(title: str, rows: list[QWidget]) -> QWidget:
         box = QWidget()
@@ -245,6 +259,29 @@ class SettingsPage(QWidget):
             self._autostart.blockSignals(True)
             self._autostart.setChecked(system.autostart_enabled())
             self._autostart.blockSignals(False)
+
+    # --- горячие клавиши ---
+
+    def apply_hotkeys(self) -> None:
+        """Зарегистрировать клавиши по настройкам и показать, если что-то занято."""
+        if self._hotkeys is None:
+            return
+        self._show_hotkey(self._hk_open_row, OPEN_TEXT, self._hotkeys.set_open(self._settings.get("hotkey_open")))
+        self._show_hotkey(self._hk_presets_row, f"{PRESETS_TEXT} — по порядку карточек в «Пресетах»",
+                          self._hotkeys.set_presets(self._settings.get("hotkey_presets")))
+
+    def _on_hotkey(self, key: str, on: bool) -> None:
+        self._settings.set(key, on)
+        self.apply_hotkeys()
+        if key == "hotkey_presets":
+            self.preset_hotkeys_changed.emit(on)
+
+    @staticmethod
+    def _show_hotkey(row: SettingRow, text: str, error: Optional[str]) -> None:
+        row.desc.setText(f"{text} — {error}" if error else text)
+        row.desc.setProperty("error", bool(error))
+        row.desc.style().unpolish(row.desc)
+        row.desc.style().polish(row.desc)
 
     # --- запуск ---
 

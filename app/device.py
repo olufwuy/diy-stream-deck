@@ -44,6 +44,10 @@ def find_pico_port() -> Optional[str]:
     return None
 
 
+def port_exists(port: str) -> bool:
+    return any(info.device.upper() == port.upper() for info in list_ports.comports())
+
+
 def parse_line(raw: bytes) -> Optional[tuple[int, bool]]:
     """b"D3\\r\\n" -> (3, True); мусор -> None."""
     line = raw.decode("ascii", errors="ignore").strip()
@@ -66,6 +70,7 @@ class DeviceReader:
         self._thread = threading.Thread(target=self._run, name="DeviceReader", daemon=True)
         self.port: Optional[str] = None
         self.busy_port: Optional[str] = None   # Pico найдена, но порт занят другой программой (для GUI)
+        self.preferred_port: Optional[str] = None   # выбран вручную в GUI; None — искать Pico по VID/PID
 
     def start(self) -> None:
         self._thread.start()
@@ -81,6 +86,17 @@ class DeviceReader:
         """Закрыть порт и подключиться заново (если сейчас подключены)."""
         self._reconnect.set()
 
+    def set_preferred_port(self, port: Optional[str]) -> None:
+        """Выбрать порт вручную (None — снова авто). Если сейчас подключены к другому — переподключиться."""
+        self.preferred_port = port or None
+        if self.port and self.port != (self.preferred_port or find_pico_port()):
+            self.reconnect()
+
+    def _find_port(self) -> Optional[str]:
+        if self.preferred_port:
+            return self.preferred_port if port_exists(self.preferred_port) else None
+        return find_pico_port()
+
     # --- внутреннее ---
 
     def _set_port(self, port: Optional[str]) -> None:
@@ -91,11 +107,12 @@ class DeviceReader:
     def _run(self) -> None:
         searching_logged = False
         while not self._stop.is_set():
-            port = find_pico_port()
+            port = self._find_port()
             if port is None:
                 self.busy_port = None
                 if not searching_logged:
-                    log.info("Pico не найдена, ищу каждые %.0f с...", RETRY_SECONDS)
+                    what = self.preferred_port or "Pico"
+                    log.info("%s не найден(а), ищу каждые %.0f с...", what, RETRY_SECONDS)
                     searching_logged = True
                 self._stop.wait(RETRY_SECONDS)
                 continue

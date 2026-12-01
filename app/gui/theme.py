@@ -416,6 +416,8 @@ QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; im
 #SettingRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
 #SettingName {{ font-size: 14px; background: transparent; }}
 #SettingDesc {{ font-size: 12px; color: {TEXT_3}; background: transparent; }}
+#SettingDesc[error="true"] {{ color: {WARN}; }}
+#PortCombo {{ font-family: {MONO_CSS}; font-size: 12px; min-height: 30px; }}
 #SettingPath {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 
 /* окна подтверждения */

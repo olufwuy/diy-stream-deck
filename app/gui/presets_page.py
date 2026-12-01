@@ -305,7 +305,9 @@ class PresetsPage(QWidget):
                              "Всегда доступно: вкладки на экране «Кнопки», «Включить» здесь и меню в трее", True))
         self._device_way = WayCard("Кнопкой на устройстве", "", False)
         pl.addWidget(self._device_way)
-        pl.addWidget(WayCard("Горячей клавишей на ПК", "Ctrl+Alt+1, 2, 3 — по порядку пресетов", None, "позже"))
+        self._hotkey_way = WayCard("Горячей клавишей на ПК", "", False)
+        pl.addWidget(self._hotkey_way)
+        self.set_hotkeys_enabled(False)
         pl.addWidget(WayCard("По активной программе",
                              "Пресет включается сам, когда открыта нужная программа", None, "позже"))
         pl.addStretch()
@@ -328,6 +330,10 @@ class PresetsPage(QWidget):
         layout.setSpacing(0)
         layout.addWidget(header)
         layout.addLayout(body, 1)
+
+    def set_hotkeys_enabled(self, enabled: bool) -> None:
+        self._hotkey_way.set_state(enabled, "Ctrl+Alt+1, 2, 3… — по порядку карточек. " +
+                                   ("Включено в «Настройках»" if enabled else "Включается в «Настройках»"))
 
     # --- данные ---
 
