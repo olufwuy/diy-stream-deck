@@ -6,7 +6,9 @@ import time
 from typing import Callable, Optional
 
 import keys
-from config import ConfigStore, KeyAction, MacroAction, MacroStep, MediaAction, PresetAction, TextAction
+from audio import AudioController
+from config import (AudioAction, ConfigStore, KeyAction, MacroAction, MacroStep, MediaAction, PresetAction,
+                    TextAction)
 from media import MediaController
 
 log = logging.getLogger("actions")
@@ -61,13 +63,15 @@ class ActionRunner:
     кнопка ведёт себя как настоящая клавиша (push-to-talk, удержание Alt+Tab).
     media: команда плееру на нажатие кнопки.
     preset: переключить пресет на нажатие (сама смена — через switch_preset, его даёт main.py).
+    audio: мьют микрофона, громкость / мьют программы на нажатие (AudioController).
     text / macro: напечатать текст / выполнить шаги макроса — в отдельном потоке (MacroWorker).
     """
 
-    def __init__(self, store: ConfigStore, media: MediaController,
+    def __init__(self, store: ConfigStore, media: MediaController, audio: AudioController,
                  switch_preset: Optional[Callable[[str], None]] = None):
         self._store = store
         self._media = media
+        self._audio = audio
         self._switch_preset = switch_preset
         self._held: dict[int, tuple[int, ...]] = {}   # кнопка -> зажатые ею клавиши
         self.macros = MacroWorker()
@@ -91,6 +95,9 @@ class ActionRunner:
         elif isinstance(action, MediaAction):
             log.info("Кнопка %d: %s → %s", button, action.app, action.command)
             self._media.command(action.app, action.command)
+        elif isinstance(action, AudioAction):
+            log.info("Кнопка %d: звук %s %s", button, action.command, action.app)
+            self._audio.command(action.command, action.app, action.step)
         elif isinstance(action, PresetAction):
             log.info("Кнопка %d: пресет → %s", button, action.target)
             if self._switch_preset:

@@ -7,6 +7,7 @@
     "default": {
       "1": { "action": "key",   "keys": "ctrl+shift+m", "label": "Мьют" },
       "3": { "action": "media", "app": "Spotify", "command": "play_pause" },
+      "4": { "action": "audio", "command": "volume_up", "app": "spotify", "step": 5 },
       "8": { "action": "preset", "preset": "next" }
     }
   }
@@ -16,6 +17,8 @@
 {"action": "text", "text": "Привет!"} — напечатать текст; {"action": "macro", "macro": "<id>"} — выполнить
 макрос из раздела "macros": {"<id>": {"title": "...", "steps": [шаги]}}, шаги:
   {"type": "keys", "keys": "ctrl+c"} · {"type": "text", "text": "..."} · {"type": "delay", "ms": 200}
+{"action": "audio", "command": ...} — звук Windows: "mic_mute" (микрофон по умолчанию), а также "app_mute",
+"volume_up", "volume_down" для программы "app" (часть имени exe); "step" — шаг громкости в %, по умолчанию 5.
 GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
@@ -29,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional, Union
 
+import audio
 import keys
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
@@ -87,7 +91,15 @@ class MacroAction:
     label: str = ""
 
 
-Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction]
+@dataclass(frozen=True)
+class AudioAction:
+    command: str               # из audio.COMMANDS
+    app: str = ""              # для всех, кроме mic_mute
+    step: int = audio.DEFAULT_STEP
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction]
 
 
 @dataclass
@@ -176,7 +188,20 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
             known = ", ".join(macros) or "макросов нет"
             raise ConfigError(f"{where}: макрос {macro_id!r} не найден ({known})")
         return MacroAction(macro=macro_id, steps=macros[macro_id], label=label)
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro)")
+    if kind == "audio":
+        command = raw.get("command")
+        if command not in audio.COMMANDS:
+            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(audio.COMMANDS)}")
+        if command == "mic_mute":
+            return AudioAction(command=command, label=label)
+        app = raw.get("app")
+        if not isinstance(app, str) or not app.strip():
+            raise ConfigError(f"{where}: не указано приложение \"app\"")
+        step = raw.get("step", audio.DEFAULT_STEP)
+        if not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= 100:
+            raise ConfigError(f"{where}: шаг громкости \"step\" — целое число от 1 до 100")
+        return AudioAction(command=command, app=app.strip(), step=step, label=label)
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio)")
 
 
 def parse_config(data) -> Config:

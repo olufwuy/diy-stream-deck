@@ -14,6 +14,7 @@ class CoreBridge(QObject):
     button_event = Signal(int, bool)     # кнопка 1..8, True — нажата
     device_status = Signal(object)       # имя COM-порта или None — нет связи
     config_changed = Signal()            # config.json перечитан (успешно или с ошибкой)
+    mic_changed = Signal(bool)           # кнопка переключила микрофон: True — выключен
 
     def __init__(self):
         super().__init__()

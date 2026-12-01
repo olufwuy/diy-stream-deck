@@ -28,11 +28,12 @@ from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
 from gui.action_catalog import MEDIA_KEYS, build_button, current_action_id
 from gui.action_picker import ActionPicker
-from gui.describe import ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe, preset_color, preset_title
+from gui.describe import (AUDIO_COMMAND_TITLES, ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe,
+                          preset_color, preset_title)
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 from gui.key_recorder import KeyRecorder
 from gui.preset_ops import PresetOps
-from gui.widgets import ComboBox, Swatch
+from gui.widgets import ComboBox, SpinBox, Swatch
 
 log = logging.getLogger("gui")
 
@@ -41,6 +42,25 @@ TYPING_SAVE_MS = 500          # сохранить текст через сто�
 
 RECORD_TEXT = "  Записать"   # пробелы — отступ от красной точки
 RECORD_AFTER_PICK = ("key_single", "key_combo")   # после выбора этих действий сразу включаем запись
+
+VOLUME_COMMANDS = ("volume_up", "volume_down")
+APP_NOTES = {
+    "media": "Часть имени медиасессии: spotify, chrome, comet…",
+    "audio": "Часть имени exe: spotify, chrome, discord…",
+}
+# Меню «Запущенные»: (пока ищем, ничего не нашли, подсказка кнопки)
+SESSION_TEXTS = {
+    "media": ("Ищу плееры…", "Нет запущенных плееров — включите музыку",
+              "Выбрать из плееров, которые сейчас открыты в Windows"),
+    "audio": ("Ищу программы…", "Нет программ со звуком — включите звук в нужной",
+              "Выбрать из программ, которые сейчас есть в микшере громкости"),
+}
+
+
+def _has_app(view: ButtonView) -> bool:
+    """У действия есть поле «Приложение»."""
+    return view.kind == "media" or (view.kind == "audio" and view.command != "mic_mute")
+
 
 MODE_NOTES = {
     "event": "Устройство сообщает о нажатии, действие выполняет программа на ПК.",
@@ -128,6 +148,7 @@ class Inspector(QWidget):
     keys_recorded = Signal(str)          # записано с клавиатуры / выбрано из списка — сохранить сразу
     app_edited = Signal(str)             # только непустое имя приложения
     command_chosen = Signal(str)
+    step_edited = Signal(int)            # шаг громкости, %
     color_chosen = Signal(object)        # "#RRGGBB" или None
     clear_requested = Signal()
     run_requested = Signal()
@@ -241,7 +262,6 @@ class Inspector(QWidget):
         self._sessions_button = QPushButton("Запущенные")
         self._sessions_button.setObjectName("DialogButton")
         self._sessions_button.setCursor(Qt.PointingHandCursor)
-        self._sessions_button.setToolTip("Выбрать из плееров, которые сейчас открыты в Windows")
         self._sessions_button.clicked.connect(self._ask_sessions)
         self.sessions_ready.connect(self._show_sessions)
         self._sessions_menu: Optional[QMenu] = None
@@ -291,17 +311,32 @@ class Inspector(QWidget):
         pp.addWidget(self._preset_combo_box)
         pp.addWidget(self._preset_note)
 
-        self._command_combo = ComboBox()
-        for command in MEDIA_COMMANDS:
-            self._command_combo.addItem(MEDIA_COMMAND_TITLES.get(command, command), command)
+        self._command_combo = ComboBox()      # пункты зависят от действия — см. _show_app_panel
         self._command_combo.activated.connect(lambda i: self.command_chosen.emit(self._command_combo.itemData(i)))
         self._media_panel = QWidget()
         mp = QVBoxLayout(self._media_panel)
         mp.setContentsMargins(0, 0, 0, 0)
         mp.setSpacing(18)
-        mp.addLayout(self._field("Приложение", app_row, self._app_error, _label(
-            "Часть имени медиасессии: spotify, chrome, comet…", "Note", wrap=True)))
-        mp.addLayout(self._field("Команда", self._command_combo))
+        self._app_note = _label(name="Note", wrap=True)
+        mp.addLayout(self._field("Приложение", app_row, self._app_error, self._app_note))
+        self._command_box = self._boxed("Команда", self._command_combo)
+        mp.addWidget(self._command_box)
+        self._step_spin = SpinBox()
+        self._step_spin.setRange(1, 100)
+        self._step_spin.setSuffix(" %")
+        self._step_spin.valueChanged.connect(self.step_edited.emit)
+        self._step_spin.editingFinished.connect(self.typing_finished.emit)
+        step_row = QHBoxLayout()
+        step_row.addWidget(self._step_spin)
+        step_row.addStretch()
+        self._step_box = self._boxed("Шаг за одно нажатие", step_row)
+        mp.addWidget(self._step_box)
+
+        # «Мьют микрофона» — настраивать нечего, только пояснение
+        mic_note = _label("Микрофон Windows по умолчанию. О новом состоянии скажет уведомление "
+                          "(если уведомления включены в «Настройках»).", "Note", wrap=True)
+        mic_note.setMinimumHeight(mic_note.heightForWidth(INSPECTOR_WIDTH - 50))
+        self._mic_panel = self._boxed("Устройство ввода", mic_note)
 
         # --- кто выполняет: «Устройство» станет доступно, когда в прошивке появится HID (режим key) ---
         segmented = QFrame()
@@ -360,6 +395,7 @@ class Inspector(QWidget):
         layout.addLayout(self._field("Действие", action_card))
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
+        layout.addWidget(self._mic_panel)
         layout.addWidget(self._preset_panel)
         layout.addWidget(self._text_panel)
         layout.addWidget(self._macro_panel)
@@ -432,12 +468,10 @@ class Inspector(QWidget):
                 index = self._media_key_combo.findData(view.keys.strip().lower())
                 self._media_key_combo.setCurrentIndex(max(0, index))
 
-        self._media_panel.setVisible(view.kind == "media")
-        if view.kind == "media":
-            if changed_button or not self._app_edit.property("invalid"):
-                _set_text(self._app_edit, view.app)
-                self._show_app_error(None)
-            self._command_combo.setCurrentIndex(max(0, self._command_combo.findData(view.command)))
+        self._media_panel.setVisible(_has_app(view))
+        if _has_app(view):
+            self._show_app_panel(view, changed_button)
+        self._mic_panel.setVisible(view.kind == "audio" and view.command == "mic_mute")
 
         self._text_panel.setVisible(view.kind == "text")
         # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
@@ -481,6 +515,30 @@ class Inspector(QWidget):
 
         self._run.setEnabled(assigned and self._run_allowed)
 
+    def _show_app_panel(self, view: ButtonView, changed_button: bool) -> None:
+        """Поля «Медиа» и «Звук»: приложение, команда, шаг громкости."""
+        if changed_button or not self._app_edit.property("invalid"):
+            _set_text(self._app_edit, view.app)
+            self._show_app_error(None)
+        self._app_note.setText(APP_NOTES[view.kind])
+        self._sessions_button.setToolTip(SESSION_TEXTS[view.kind][2])
+        is_volume = view.kind == "audio" and view.command in VOLUME_COMMANDS
+        if view.kind == "media":
+            commands, titles, caption = MEDIA_COMMANDS, MEDIA_COMMAND_TITLES, True
+        else:
+            commands, titles, caption = VOLUME_COMMANDS, AUDIO_COMMAND_TITLES, is_volume
+        if self._command_combo.findData(commands[0]) < 0:
+            self._command_combo.clear()
+            for command in commands:
+                self._command_combo.addItem(titles.get(command, command), command)
+        self._command_combo.setCurrentIndex(max(0, self._command_combo.findData(view.command)))
+        self._command_box.setVisible(caption)
+        self._step_box.setVisible(is_volume)
+        if is_volume and self._step_spin.value() != view.step:
+            self._step_spin.blockSignals(True)
+            self._step_spin.setValue(view.step)
+            self._step_spin.blockSignals(False)
+
     def set_presets(self, items: list[tuple[str, str]]) -> None:
         """Список пресетов (id, имя) для «Переключить на пресет»."""
         current = self._preset_combo.currentData()
@@ -510,14 +568,14 @@ class Inspector(QWidget):
         if not editable:
             self._recorder.cancel()
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
-                       self._command_combo, self._clear_button, self._record, self._media_key_combo,
+                       self._command_combo, self._step_spin, self._clear_button, self._record, self._media_key_combo,
                        self._preset_combo, self._text_edit, self._macro_combo,
                        self._sessions_button, *self._swatches):
             widget.setEnabled(editable)
 
     def focus_main_field(self) -> None:
         """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
-        edit = self._keys_edit if self._view.kind == "key" else self._app_edit if self._view.kind == "media" else None
+        edit = self._keys_edit if self._view.kind == "key" else self._app_edit if _has_app(self._view) else None
         if self._view.kind == "text":
             edit = self._text_edit
         if edit:
@@ -597,8 +655,9 @@ class Inspector(QWidget):
 
     def _ask_sessions(self) -> None:
         menu = _menu(self)
-        menu.addAction("Ищу плееры…").setEnabled(False)
+        menu.addAction(SESSION_TEXTS[self._view.kind][0]).setEnabled(False)
         self._sessions_menu = menu
+        self._sessions_kind = self._view.kind
         menu.popup(self._sessions_button.mapToGlobal(self._sessions_button.rect().bottomLeft()))
         self.sessions_requested.emit()
 
@@ -610,15 +669,16 @@ class Inspector(QWidget):
         if sessions is None:
             menu.addAction("Не удалось получить список — см. лог").setEnabled(False)
         elif not sessions:
-            menu.addAction("Нет запущенных плееров — включите музыку").setEnabled(False)
+            menu.addAction(SESSION_TEXTS[self._sessions_kind][1]).setEnabled(False)
         # Только название приложения; несколько сессий одного приложения (вкладки браузера) — одной строкой.
         seen: set[str] = set()
         for session in sessions or []:
-            title = media_app_title(session.app)
+            app_id = session if isinstance(session, str) else session.app   # звук — имена, медиа — сессии
+            title = media_app_title(app_id)
             if title.lower() in seen:
                 continue
             seen.add(title.lower())
-            menu.addAction(title, lambda app=session.app: self._pick_session(app))
+            menu.addAction(title, lambda app=app_id: self._pick_session(app))
         menu.adjustSize()
 
     def _pick_session(self, app_id: str) -> None:
@@ -651,13 +711,16 @@ class ButtonsPage(QWidget):
 
     def __init__(self, save_config: Callable[[dict], None], run_button: Callable[[int], None],
                  request_media_sessions: Optional[Callable[[Callable], None]] = None,
-                 preset_ops: Optional[PresetOps] = None):
+                 preset_ops: Optional[PresetOps] = None,
+                 request_audio_apps: Optional[Callable[[Callable], None]] = None):
         """save_config — сохранить конфиг (бросает ConfigError / OSError); run_button(n) — выполнить кнопку;
-        request_media_sessions(callback) — MediaController.request_sessions; preset_ops — действия с пресетами."""
+        request_media_sessions(callback) — MediaController.request_sessions; preset_ops — действия с пресетами;
+        request_audio_apps(callback) — AudioController.request_apps."""
         super().__init__()
         self._save_config = save_config
         self._run_button = run_button
         self._request_media_sessions = request_media_sessions
+        self._request_audio_apps = request_audio_apps
         self._ops = preset_ops
         self._data: dict = {}                      # конфиг с нашими правками (могут ждать сохранения)
         self._base: dict = {}                      # конфиг, как он последним пришёл из файла
@@ -735,6 +798,7 @@ class ButtonsPage(QWidget):
         ins.keys_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text), typing=True))
         ins.app_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("app", text), typing=True))
         ins.command_chosen.connect(lambda cmd: self._edit(lambda b: b.__setitem__("command", cmd)))
+        ins.step_edited.connect(lambda step: self._edit(lambda b: b.__setitem__("step", step), typing=True))
         ins.keys_recorded.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text)))
         ins.preset_target_chosen.connect(lambda pid: self._edit(lambda b: b.__setitem__("preset", pid)))
         ins.text_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("text", text), typing=True))
@@ -914,11 +978,13 @@ class ButtonsPage(QWidget):
         self._edit_preset(lambda preset: preset.pop(key, None))
 
     def _ask_sessions(self) -> None:
-        if self._request_media_sessions is None:
+        audio = self._views[self._selected - 1].kind == "audio"
+        request = self._request_audio_apps if audio else self._request_media_sessions
+        if request is None:
             self.inspector.sessions_ready.emit(None)
             return
-        # колбэк придёт из потока медиа — сигнал сам доставит результат в главный поток
-        self._request_media_sessions(self.inspector.sessions_ready.emit)
+        # колбэк придёт из потока медиа / звука — сигнал сам доставит результат в главный поток
+        request(self.inspector.sessions_ready.emit)
 
     def _confirm_clear(self) -> None:
         view = self._views[self._selected - 1]

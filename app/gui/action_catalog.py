@@ -8,12 +8,13 @@
 from dataclasses import dataclass
 from typing import Optional
 
+import audio
 import macros
 import presets
 from gui.describe import ButtonView
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step")
 DEFAULT_TEXT = "Привет!"
 
 DEFAULT_KEY = "f13"
@@ -69,9 +70,9 @@ CATEGORIES = (
         ActionSpec("media_prev", "Предыдущий трек", "В выбранном приложении"),
     )),
     Category("audio", "Звук", "Громкость и мьют отдельно для каждого приложения", (
-        ActionSpec("mic_mute", "Мьют микрофона", "Устройство ввода Windows, с обратной связью", stage="этап 8"),
-        ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра", stage="этап 8"),
-        ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз", stage="этап 8"),
+        ActionSpec("mic_mute", "Мьют микрофона", "Микрофон Windows по умолчанию; о состоянии скажет уведомление"),
+        ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра"),
+        ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз"),
     )),
     Category("obs", "OBS", "Через obs-websocket — со статусом для подсветки", (
         ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием", stage="этап 8"),
@@ -112,6 +113,8 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return "key_combo" if len(view.keycaps) > 1 else "key_single"
     if view.kind == "media":
         return {"next": "media_next", "prev": "media_prev"}.get(view.command, "media_play_pause")
+    if view.kind == "audio":
+        return view.command if view.command in ("mic_mute", "app_mute") else "app_volume"
     if view.kind == "text":
         return "text_macro"
     if view.kind == "macro":
@@ -137,9 +140,20 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
         keep = len(parts) == 1 and parts[0].strip().lower() in dict(MEDIA_KEYS)
         return {"action": "key", "keys": old_keys if keep else DEFAULT_MEDIA_KEY, **rest}
     if action_id in ("media_play_pause", "media_next", "media_prev"):
-        app = old.get("app") if old.get("action") == "media" else DEFAULT_MEDIA_APP
+        app = old.get("app") if old.get("action") in ("media", "audio") else DEFAULT_MEDIA_APP
         command = action_id.removeprefix("media_")
         return {"action": "media", "app": app or DEFAULT_MEDIA_APP, "command": command, **rest}
+    if action_id == "mic_mute":
+        rest.setdefault("icon", "mic_off")
+        return {"action": "audio", "command": "mic_mute", **rest}
+    if action_id in ("app_mute", "app_volume"):
+        app = old.get("app") if old.get("action") in ("media", "audio") else None
+        result = {"action": "audio", "command": "app_mute", "app": app or DEFAULT_MEDIA_APP}
+        if action_id == "app_volume":
+            down = old.get("command") == "volume_down"
+            result["command"] = "volume_down" if down else "volume_up"
+            result["step"] = old.get("step") or audio.DEFAULT_STEP
+        return {**result, **rest}
     if action_id in ("discord_mute", "discord_deafen"):
         mute = action_id == "discord_mute"
         rest.setdefault("icon", "headphones" if mute else "volume_off")

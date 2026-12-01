@@ -7,6 +7,7 @@
 from dataclasses import dataclass, field
 from typing import Optional
 
+import audio
 import presets
 from gui.icons import TILE_ICONS
 
@@ -24,6 +25,14 @@ MEDIA_COMMAND_TITLES = {
     "next": "Следующий трек",
     "prev": "Предыдущий трек",
 }
+
+AUDIO_COMMAND_TITLES = {
+    "mic_mute": "Мьют микрофона",
+    "app_mute": "Мьют приложения",
+    "volume_up": "Громкость +",
+    "volume_down": "Громкость −",
+}
+_AUDIO_ICONS = {"mic_mute": "mic_off", "app_mute": "volume_off", "volume_up": "volume", "volume_down": "volume"}
 
 # Системные медиаклавиши из keys.py — у них своя иконка и категория.
 _MEDIA_KEY_ICONS = {
@@ -94,6 +103,7 @@ class ButtonView:
     preset_target: str = ""             # для "preset": "next" / "prev" / id пресета
     text: str = ""                      # для "text"
     macro: str = ""                     # для "macro": id макроса
+    step: int = 0                       # для "audio": шаг громкости, %
 
     @property
     def title(self) -> str:
@@ -114,7 +124,7 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media", "preset", "text", "macro") else ""
+    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -135,6 +145,18 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.action = MEDIA_COMMAND_TITLES.get(command, command)
         view.icon = {"next": "next", "prev": "prev"}.get(command, "play_pause")
         view.params = [("Приложение", str(raw.get("app", ""))), ("Команда", view.action)]
+    elif kind == "audio":
+        command = str(raw.get("command", ""))
+        view.command = command
+        view.category = "Звук"
+        view.action = AUDIO_COMMAND_TITLES.get(command, command)
+        view.icon = _AUDIO_ICONS.get(command, "volume")
+        if command != "mic_mute":
+            view.app = str(raw.get("app", ""))
+            view.params = [("Приложение", view.app)]
+        if command.startswith("volume_"):
+            view.step = raw.get("step", audio.DEFAULT_STEP)
+            view.params.append(("Шаг", f"{view.step}%"))
     elif kind == "text":
         view.text = str(raw.get("text", ""))
         view.category, view.action, view.icon = "Клавиатура", "Текстовый макрос", "text"

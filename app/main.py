@@ -8,7 +8,7 @@
 Один процесс, один главный поток Qt. Ядро работает в своих потоках, как раньше:
   DeviceReader (поток порта) → ActionRunner выполняет действие сразу в этом потоке,
   параллельно событие уходит в интерфейс сигналом Qt (CoreBridge).
-  MediaController — свой поток с asyncio.
+  MediaController — свой поток с asyncio, AudioController — свой поток для Core Audio.
 
 Лог пишется в app/streamdeck.log. config.json можно править на ходу —
 он перечитывается сам через пару секунд после сохранения.
@@ -27,6 +27,7 @@ from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication
 
 from actions import ActionRunner
+from audio import AudioController
 from config import CONFIG_PATH, ConfigError, ConfigStore, parse_macros
 from device import DeviceReader
 from gui import single_instance, theme, winframe
@@ -95,6 +96,7 @@ def main() -> int:
     # --- ядро ---
     store = ConfigStore()
     media = MediaController()
+    audio = AudioController()
     switch_source = [""]   # кто сменил пресет: "device" / "hotkey" — для текста уведомления
 
     def switch_preset(target: str) -> None:
@@ -107,8 +109,9 @@ def main() -> int:
             switch_source[0] = ""
             log.warning("Пресет не переключён: %s", exc)
 
-    runner = ActionRunner(store, media, switch_preset=switch_preset)
+    runner = ActionRunner(store, media, audio, switch_preset=switch_preset)
     bridge = CoreBridge()
+    audio.on_mic = bridge.mic_changed.emit
     store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
     suppress_actions = threading.Event()   # идёт «Тест кнопок» в разделе «Устройство»
@@ -155,7 +158,8 @@ def main() -> int:
         QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False))
 
     buttons_page = ButtonsPage(save_config=save_buttons, run_button=run_button,
-                               request_media_sessions=media.request_sessions, preset_ops=preset_ops)
+                               request_media_sessions=media.request_sessions, preset_ops=preset_ops,
+                               request_audio_apps=audio.request_apps)
     window.set_page("buttons", buttons_page)
     presets_page = PresetsPage(preset_ops)
     window.set_page("presets", presets_page)
@@ -239,6 +243,8 @@ def main() -> int:
     bridge.device_status.connect(lambda port: refresh_status())
     bridge.config_changed.connect(refresh_config)
     bridge.button_event.connect(buttons_page.on_button_event)
+    bridge.mic_changed.connect(lambda muted: tray.notify(
+        "Микрофон выключен" if muted else "Микрофон включён", "Переключён кнопкой стримдека"))
 
     def quit_app() -> None:
         window.quitting = True
@@ -274,6 +280,7 @@ def main() -> int:
         reader.stop()
         runner.release_all()
         media.stop()
+        audio.stop()
         tray.hide()
         log.info("Выход")
 
