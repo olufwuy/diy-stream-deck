@@ -31,3 +31,57 @@ Windows, Python. Конфиг кнопок и пресетов — JSON. Окн�
 Ядро (device, config, actions, keys, media) не переписываем, интерфейс строим поверх.
 
 Каждый этап: план → код → как проверить руками → коммит.
+
+## Проверки
+
+```powershell
+py -m compileall -q app                 # синтаксис
+py app/test_obs.py                      # самопроверки на assert, по одной на модуль: app/test_*.py
+```
+
+Программу (`py app/main.py`) запускает владелец: она занимает порт платы и нажимает клавиши. Прошивку собирает и заливает владелец в Arduino IDE (arduino-cli здесь нет).
+
+## Оркестрация: ты — дирижёр, агенты — исполнители
+
+Главная сессия (Opus) **планирует, решает и проверяет**, а рутину отдаёт субагентам из `.claude/agents/`, чтобы экономить токены.
+
+| Агент | Модель | Когда звать |
+|---|---|---|
+| `explorer` | haiku | найти файлы/функции перед планированием (через graphify) |
+| `core-implementer` | sonnet | ядро `app/*.py` и самопроверки `app/test_*.py` по готовому плану |
+| `gui-implementer` | sonnet | интерфейс `app/gui/` по готовому плану и дизайну |
+| `firmware-implementer` | sonnet | прошивка `firmware/streamdeck/` и сторона протокола на ПК |
+| `test-runner` | haiku | прогнать проверки, получить краткий итог |
+| `reviewer` | sonnet | ревью этапа перед коммитом |
+| `docs-writer` | haiku | записать этап в docs/HANDOFF.md, инструкции «как проверить руками» |
+
+Цикл каждого этапа:
+1. `explorer` — разведка (если нужно понять текущий код).
+2. Ты пишешь короткий план: подзадачи с точными файлами и критериями готовности.
+3. Подзадачи → `core-implementer` / `gui-implementer` / `firmware-implementer`. Независимые (разные файлы) запускай параллельно; если GUI зависит от нового в ядре — сначала ядро.
+4. `test-runner` → при ошибках верни задачу тому же исполнителю с текстом ошибки.
+5. `reviewer` → 🔴 и 🟡 отправь на исправление.
+6. `docs-writer` — пункт этапа в docs/HANDOFF.md.
+7. Ты кратко докладываешь владельцу, что проверить руками, и предлагаешь коммит.
+
+Правила для дирижёра:
+- Сам код не пиши, кроме правок в 1–5 строк, которые дешевле сделать, чем объяснить.
+- Задача субагенту должна быть самодостаточной: какие файлы, что сделать, критерий готовности, ссылка на раздел docs/HANDOFF.md или docs/design/. Субагент не видит этот разговор.
+- Не пересылай субагентам большие куски кода: давай пути, они прочитают сами.
+- Архитектурные решения (формат config.json, протокол, потоки), разбор сложных багов и всё, что противоречит HANDOFF, решаешь сам или спрашиваешь владельца.
+- Если исполнитель дважды не справился с одной задачей — разбери проблему сам.
+
+## Git
+
+Один этап — один коммит, сообщение в стиле истории: `GUI, шаг 8a: <что сделано>`.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.
