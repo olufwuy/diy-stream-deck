@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import audio
+import obs
 import presets
 from gui.icons import TILE_ICONS
 
@@ -33,6 +34,14 @@ AUDIO_COMMAND_TITLES = {
     "volume_down": "Громкость −",
 }
 _AUDIO_ICONS = {"mic_mute": "mic_off", "app_mute": "volume_off", "volume_up": "volume", "volume_down": "volume"}
+
+OBS_COMMAND_TITLES = {
+    "stream": "Старт / стоп стрима",
+    "record": "Старт / стоп записи",
+    "scene": "Переключить сцену",
+    "source_mute": "Мьют источника",
+}
+_OBS_ICONS = {"stream": "broadcast", "record": "record", "scene": "layers", "source_mute": "mic_off"}
 
 # Системные медиаклавиши из keys.py — у них своя иконка и категория.
 _MEDIA_KEY_ICONS = {
@@ -124,7 +133,7 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio") else ""
+    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio", "obs") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -157,6 +166,15 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         if command.startswith("volume_"):
             view.step = raw.get("step", audio.DEFAULT_STEP)
             view.params.append(("Шаг", f"{view.step}%"))
+    elif kind == "obs":
+        command = str(raw.get("command", ""))
+        view.command = command
+        view.category = "OBS"
+        view.action = OBS_COMMAND_TITLES.get(command, command)
+        view.icon = _OBS_ICONS.get(command, "broadcast")
+        if command in obs.TARGET_COMMANDS:
+            view.app = str(raw.get("target", ""))     # то же поле панели, что и «Приложение»
+            view.params = [("Сцена" if command == "scene" else "Источник", view.app)]
     elif kind == "text":
         view.text = str(raw.get("text", ""))
         view.category, view.action, view.icon = "Клавиатура", "Текстовый макрос", "text"

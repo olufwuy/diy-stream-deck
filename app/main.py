@@ -8,7 +8,7 @@
 Один процесс, один главный поток Qt. Ядро работает в своих потоках, как раньше:
   DeviceReader (поток порта) → ActionRunner выполняет действие сразу в этом потоке,
   параллельно событие уходит в интерфейс сигналом Qt (CoreBridge).
-  MediaController — свой поток с asyncio, AudioController — свой поток для Core Audio.
+  MediaController — свой поток с asyncio, AudioController и ObsController — по своему потоку.
 
 Лог пишется в app/streamdeck.log. config.json можно править на ходу —
 он перечитывается сам через пару секунд после сохранения.
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import QApplication
 
 from actions import ActionRunner
 from audio import AudioController
+import firmware
 from config import CONFIG_PATH, ConfigError, ConfigStore, parse_macros
 from device import DeviceReader
 from gui import single_instance, theme, winframe
@@ -35,6 +36,7 @@ from gui.bridge import CoreBridge
 from gui.buttons_page import ButtonsPage
 from gui.device_page import DevicePage
 from gui.hotkeys import GlobalHotkeys
+from gui.integrations_page import IntegrationsPage
 from gui.preset_ops import PresetOps
 from gui.macros_page import MacrosPage
 from gui.presets_page import PresetsPage
@@ -42,6 +44,7 @@ from gui.tray_icon import TrayIcon
 from gui.window import MainWindow
 from gui.settings_page import SettingsPage
 from media import MediaController
+from obs import ObsController
 from settings import Settings
 import presets
 import system
@@ -97,6 +100,8 @@ def main() -> int:
     store = ConfigStore()
     media = MediaController()
     audio = AudioController()
+    settings = Settings()
+    obs = ObsController(lambda: (settings.get("obs_host"), settings.get("obs_port"), settings.get("obs_password")))
     switch_source = [""]   # кто сменил пресет: "device" / "hotkey" — для текста уведомления
 
     def switch_preset(target: str) -> None:
@@ -109,9 +114,11 @@ def main() -> int:
             switch_source[0] = ""
             log.warning("Пресет не переключён: %s", exc)
 
-    runner = ActionRunner(store, media, audio, switch_preset=switch_preset)
     bridge = CoreBridge()
+    runner = ActionRunner(store, media, audio, obs, switch_preset=switch_preset,
+                          confirm_stream=lambda: settings.get("confirm_stream"), notify=bridge.notify.emit)
     audio.on_mic = bridge.mic_changed.emit
+    obs.on_notify = bridge.notify.emit
     store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
     suppress_actions = threading.Event()   # идёт «Тест кнопок» в разделе «Устройство»
@@ -128,7 +135,6 @@ def main() -> int:
         bridge.device_status.emit(port)
 
     reader = DeviceReader(on_event, on_status)
-    settings = Settings()
     reader.preferred_port = settings.get("port") or None
 
     # --- интерфейс ---
@@ -159,7 +165,7 @@ def main() -> int:
 
     buttons_page = ButtonsPage(save_config=save_buttons, run_button=run_button,
                                request_media_sessions=media.request_sessions, preset_ops=preset_ops,
-                               request_audio_apps=audio.request_apps)
+                               request_audio_apps=audio.request_apps, request_obs_names=obs.request_names)
     window.set_page("buttons", buttons_page)
     presets_page = PresetsPage(preset_ops)
     window.set_page("presets", presets_page)
@@ -186,6 +192,8 @@ def main() -> int:
     macros_page.run_requested.connect(run_macro)
     buttons_page.open_macro_requested.connect(open_macro)
 
+    window.set_page("integrations", IntegrationsPage(settings, obs.check))
+
     device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"))
     window.set_page("device", device_page)
     device_page.reconnect_requested.connect(reader.reconnect)
@@ -209,7 +217,8 @@ def main() -> int:
 
     hotkeys.open_requested.connect(window.bring_to_front)
     hotkeys.preset_requested.connect(preset_by_number)
-    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys)
+    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys,
+                                 flash=lambda progress, done: firmware.start(reader, progress, done))
     presets_page.set_hotkeys_enabled(settings.get("hotkey_presets"))
     settings_page.preset_hotkeys_changed.connect(presets_page.set_hotkeys_enabled)
     window.set_page("settings", settings_page)
@@ -243,6 +252,7 @@ def main() -> int:
     bridge.device_status.connect(lambda port: refresh_status())
     bridge.config_changed.connect(refresh_config)
     bridge.button_event.connect(buttons_page.on_button_event)
+    bridge.notify.connect(lambda title, message: tray.notify(title, message))
     bridge.mic_changed.connect(lambda muted: tray.notify(
         "Микрофон выключен" if muted else "Микрофон включён", "Переключён кнопкой стримдека"))
 
@@ -281,6 +291,7 @@ def main() -> int:
         runner.release_all()
         media.stop()
         audio.stop()
+        obs.stop()
         tray.hide()
         log.info("Выход")
 

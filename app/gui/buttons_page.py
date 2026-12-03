@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, 
 
 import keys
 import macros as macro_logic
+import obs
 import presets as preset_logic
 from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
@@ -54,11 +55,27 @@ SESSION_TEXTS = {
               "Выбрать из плееров, которые сейчас открыты в Windows"),
     "audio": ("Ищу программы…", "Нет программ со звуком — включите звук в нужной",
               "Выбрать из программ, которые сейчас есть в микшере громкости"),
+    "obs": ("Спрашиваю OBS…", "В OBS ничего не найдено", "Выбрать из списка запущенного OBS"),
+}
+# Поле с именем у действий OBS: (название, пояснение)
+OBS_FIELDS = {
+    "scene": ("Сцена", "Имя сцены в точности как в OBS — проще выбрать из списка."),
+    "source_mute": ("Источник звука", "Имя источника в точности как в OBS — проще выбрать из списка."),
+}
+# Действия без настроек — только пояснение: (заголовок, текст)
+INFO_NOTES = {
+    ("audio", "mic_mute"): ("Устройство ввода", "Микрофон Windows по умолчанию. О новом состоянии скажет "
+                            "уведомление (если уведомления включены в «Настройках»)."),
+    ("obs", "stream"): ("OBS", "Начинает или останавливает стрим. Двойное нажатие отключается в «Настройках», "
+                        "подключение к OBS — в «Интеграциях»."),
+    ("obs", "record"): ("OBS", "Начинает или останавливает запись. Подключение к OBS — в «Интеграциях»."),
 }
 
 
 def _has_app(view: ButtonView) -> bool:
     """У действия есть поле «Приложение»."""
+    if view.kind == "obs":
+        return view.command in obs.TARGET_COMMANDS
     return view.kind == "media" or (view.kind == "audio" and view.command != "mic_mute")
 
 
@@ -318,7 +335,9 @@ class Inspector(QWidget):
         mp.setContentsMargins(0, 0, 0, 0)
         mp.setSpacing(18)
         self._app_note = _label(name="Note", wrap=True)
-        mp.addLayout(self._field("Приложение", app_row, self._app_error, self._app_note))
+        app_field = self._field("Приложение", app_row, self._app_error, self._app_note)
+        self._app_title = app_field.itemAt(0).widget()
+        mp.addLayout(app_field)
         self._command_box = self._boxed("Команда", self._command_combo)
         mp.addWidget(self._command_box)
         self._step_spin = SpinBox()
@@ -332,11 +351,10 @@ class Inspector(QWidget):
         self._step_box = self._boxed("Шаг за одно нажатие", step_row)
         mp.addWidget(self._step_box)
 
-        # «Мьют микрофона» — настраивать нечего, только пояснение
-        mic_note = _label("Микрофон Windows по умолчанию. О новом состоянии скажет уведомление "
-                          "(если уведомления включены в «Настройках»).", "Note", wrap=True)
-        mic_note.setMinimumHeight(mic_note.heightForWidth(INSPECTOR_WIDTH - 50))
-        self._mic_panel = self._boxed("Устройство ввода", mic_note)
+        # действия без настроек — только пояснение (INFO_NOTES)
+        self._info_note = _label(name="Note", wrap=True)
+        self._info_panel = self._boxed("", self._info_note)
+        self._info_title = self._info_panel.layout().itemAt(0).widget()
 
         # --- кто выполняет: «Устройство» станет доступно, когда в прошивке появится HID (режим key) ---
         segmented = QFrame()
@@ -395,7 +413,7 @@ class Inspector(QWidget):
         layout.addLayout(self._field("Действие", action_card))
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
-        layout.addWidget(self._mic_panel)
+        layout.addWidget(self._info_panel)
         layout.addWidget(self._preset_panel)
         layout.addWidget(self._text_panel)
         layout.addWidget(self._macro_panel)
@@ -471,7 +489,12 @@ class Inspector(QWidget):
         self._media_panel.setVisible(_has_app(view))
         if _has_app(view):
             self._show_app_panel(view, changed_button)
-        self._mic_panel.setVisible(view.kind == "audio" and view.command == "mic_mute")
+        info = INFO_NOTES.get((view.kind, view.command))
+        self._info_panel.setVisible(info is not None)
+        if info:
+            self._info_title.setText(info[0])
+            self._info_note.setText(info[1])
+            self._info_note.setMinimumHeight(self._info_note.heightForWidth(INSPECTOR_WIDTH - 50))
 
         self._text_panel.setVisible(view.kind == "text")
         # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
@@ -516,13 +539,22 @@ class Inspector(QWidget):
         self._run.setEnabled(assigned and self._run_allowed)
 
     def _show_app_panel(self, view: ButtonView, changed_button: bool) -> None:
-        """Поля «Медиа» и «Звук»: приложение, команда, шаг громкости."""
+        """Поля «Медиа», «Звук» и OBS: приложение (сцена, источник), команда, шаг громкости."""
         if changed_button or not self._app_edit.property("invalid"):
             _set_text(self._app_edit, view.app)
             self._show_app_error(None)
-        self._app_note.setText(APP_NOTES[view.kind])
+        title, note = OBS_FIELDS[view.command] if view.kind == "obs" else ("Приложение", APP_NOTES[view.kind])
+        self._app_title.setText(title)
+        self._app_note.setText(note)
+        self._app_note.setMinimumHeight(self._app_note.heightForWidth(INSPECTOR_WIDTH - 50))
+        self._app_edit.setPlaceholderText(title if view.kind == "obs" else "spotify")
+        self._sessions_button.setText("Из OBS" if view.kind == "obs" else "Запущенные")
         self._sessions_button.setToolTip(SESSION_TEXTS[view.kind][2])
         is_volume = view.kind == "audio" and view.command in VOLUME_COMMANDS
+        if view.kind == "obs":
+            self._command_box.hide()
+            self._step_box.hide()
+            return
         if view.kind == "media":
             commands, titles, caption = MEDIA_COMMANDS, MEDIA_COMMAND_TITLES, True
         else:
@@ -620,7 +652,7 @@ class Inspector(QWidget):
 
     def _on_app_edited(self, text: str) -> None:
         if not text.strip():
-            self._show_app_error("Укажите приложение")
+            self._show_app_error("Укажите название" if self._view.kind == "obs" else "Укажите приложение")
             return
         self._show_app_error(None)
         self.app_edited.emit(text)
@@ -674,7 +706,7 @@ class Inspector(QWidget):
         seen: set[str] = set()
         for session in sessions or []:
             app_id = session if isinstance(session, str) else session.app   # звук — имена, медиа — сессии
-            title = media_app_title(app_id)
+            title = app_id if self._sessions_kind == "obs" else media_app_title(app_id)
             if title.lower() in seen:
                 continue
             seen.add(title.lower())
@@ -682,7 +714,7 @@ class Inspector(QWidget):
         menu.adjustSize()
 
     def _pick_session(self, app_id: str) -> None:
-        name = media_app_name(app_id)
+        name = app_id if self._view.kind == "obs" else media_app_name(app_id)   # в OBS имя важно в точности
         _set_text(self._app_edit, name)
         self._on_app_edited(name)
         self.typing_finished.emit()
@@ -712,15 +744,18 @@ class ButtonsPage(QWidget):
     def __init__(self, save_config: Callable[[dict], None], run_button: Callable[[int], None],
                  request_media_sessions: Optional[Callable[[Callable], None]] = None,
                  preset_ops: Optional[PresetOps] = None,
-                 request_audio_apps: Optional[Callable[[Callable], None]] = None):
+                 request_audio_apps: Optional[Callable[[Callable], None]] = None,
+                 request_obs_names: Optional[Callable[[str, Callable], None]] = None):
         """save_config — сохранить конфиг (бросает ConfigError / OSError); run_button(n) — выполнить кнопку;
         request_media_sessions(callback) — MediaController.request_sessions; preset_ops — действия с пресетами;
-        request_audio_apps(callback) — AudioController.request_apps."""
+        request_audio_apps(callback) — AudioController.request_apps;
+        request_obs_names(command, callback) — ObsController.request_names."""
         super().__init__()
         self._save_config = save_config
         self._run_button = run_button
         self._request_media_sessions = request_media_sessions
         self._request_audio_apps = request_audio_apps
+        self._request_obs_names = request_obs_names
         self._ops = preset_ops
         self._data: dict = {}                      # конфиг с нашими правками (могут ждать сохранения)
         self._base: dict = {}                      # конфиг, как он последним пришёл из файла
@@ -796,7 +831,8 @@ class ButtonsPage(QWidget):
         ins.icon_chosen.connect(lambda name: self._edit(lambda b: self._set_optional(b, "icon", name)))
         ins.color_chosen.connect(lambda color: self._edit(lambda b: self._set_optional(b, "color", color)))
         ins.keys_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text), typing=True))
-        ins.app_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("app", text), typing=True))
+        ins.app_edited.connect(lambda text: self._edit(
+            lambda b: b.__setitem__("target" if b.get("action") == "obs" else "app", text), typing=True))
         ins.command_chosen.connect(lambda cmd: self._edit(lambda b: b.__setitem__("command", cmd)))
         ins.step_edited.connect(lambda step: self._edit(lambda b: b.__setitem__("step", step), typing=True))
         ins.keys_recorded.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text)))
@@ -978,12 +1014,15 @@ class ButtonsPage(QWidget):
         self._edit_preset(lambda preset: preset.pop(key, None))
 
     def _ask_sessions(self) -> None:
-        audio = self._views[self._selected - 1].kind == "audio"
-        request = self._request_audio_apps if audio else self._request_media_sessions
+        view = self._views[self._selected - 1]
+        request = self._request_audio_apps if view.kind == "audio" else self._request_media_sessions
+        if view.kind == "obs":
+            ask = self._request_obs_names
+            request = None if ask is None else lambda callback: ask(view.command, callback)
         if request is None:
             self.inspector.sessions_ready.emit(None)
             return
-        # колбэк придёт из потока медиа / звука — сигнал сам доставит результат в главный поток
+        # колбэк придёт из потока медиа / звука / OBS — сигнал сам доставит результат в главный поток
         request(self.inspector.sessions_ready.emit)
 
     def _confirm_clear(self) -> None:

@@ -15,6 +15,7 @@ class CoreBridge(QObject):
     device_status = Signal(object)       # имя COM-порта или None — нет связи
     config_changed = Signal()            # config.json перечитан (успешно или с ошибкой)
     mic_changed = Signal(bool)           # кнопка переключила микрофон: True — выключен
+    notify = Signal(str, str)            # уведомление в трее из фонового потока: заголовок, текст
 
     def __init__(self):
         super().__init__()

@@ -14,13 +14,14 @@ import presets
 from gui.describe import ButtonView
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target")
 DEFAULT_TEXT = "Привет!"
 
 DEFAULT_KEY = "f13"
 DEFAULT_COMBO = "ctrl+shift+m"
 DEFAULT_MEDIA_KEY = "play_pause"
 DEFAULT_MEDIA_APP = "spotify"
+OBS_DEFAULT_TARGETS = {"scene": "Сцена", "source_mute": "Mic/Aux"}   # настоящее имя выбирают из списка OBS
 
 # Системные медиаклавиши (имена из keys.py) — для списка в панели кнопки.
 MEDIA_KEYS = [
@@ -74,11 +75,11 @@ CATEGORIES = (
         ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра"),
         ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз"),
     )),
-    Category("obs", "OBS", "Через obs-websocket — со статусом для подсветки", (
-        ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием", stage="этап 8"),
-        ActionSpec("obs_record", "Старт / стоп записи", stage="этап 8"),
-        ActionSpec("obs_scene", "Переключить сцену", "Выбор из сцен OBS", stage="этап 8"),
-        ActionSpec("obs_source_mute", "Мьют источника", "Микрофон, звук рабочего стола…", stage="этап 8"),
+    Category("obs", "OBS", "Через obs-websocket — подключение настраивается в «Интеграциях»", (
+        ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием"),
+        ActionSpec("obs_record", "Старт / стоп записи"),
+        ActionSpec("obs_scene", "Переключить сцену", "Выбор из сцен OBS"),
+        ActionSpec("obs_source_mute", "Мьют источника", "Микрофон, звук рабочего стола…"),
     )),
     Category("discord", "Discord", "Через горячие клавиши, назначенные в самом Discord", (
         ActionSpec("discord_mute", "Заглушить микрофон", "Горячая клавиша из настроек Discord", key=True),
@@ -115,6 +116,8 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return {"next": "media_next", "prev": "media_prev"}.get(view.command, "media_play_pause")
     if view.kind == "audio":
         return view.command if view.command in ("mic_mute", "app_mute") else "app_volume"
+    if view.kind == "obs":
+        return f"obs_{view.command}"
     if view.kind == "text":
         return "text_macro"
     if view.kind == "macro":
@@ -143,6 +146,13 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
         app = old.get("app") if old.get("action") in ("media", "audio") else DEFAULT_MEDIA_APP
         command = action_id.removeprefix("media_")
         return {"action": "media", "app": app or DEFAULT_MEDIA_APP, "command": command, **rest}
+    if action_id.startswith("obs_"):
+        command = action_id.removeprefix("obs_")
+        result = {"action": "obs", "command": command}
+        if command in OBS_DEFAULT_TARGETS:
+            same = old.get("action") == "obs" and old.get("command") == command
+            result["target"] = old.get("target") if same else OBS_DEFAULT_TARGETS[command]
+        return {**result, **rest}
     if action_id == "mic_mute":
         rest.setdefault("icon", "mic_off")
         return {"action": "audio", "command": "mic_mute", **rest}

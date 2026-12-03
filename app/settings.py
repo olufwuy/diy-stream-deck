@@ -21,6 +21,10 @@ DEFAULTS: dict[str, Any] = {
     "hotkey_open": True,        # Ctrl+Alt+D — открыть окно
     "hotkey_presets": False,    # Ctrl+Alt+1…9 — пресет по порядку
     "port": "",                 # COM-порт, выбранный вручную; "" — искать Pico по USB
+    "confirm_stream": True,     # старт и стоп стрима — двойным нажатием кнопки
+    "obs_host": "127.0.0.1",    # obs-websocket; "localhost" на Windows подключается на пару секунд дольше
+    "obs_port": 4455,
+    "obs_password": "",         # хранится открытым текстом — файл локальный
 }
 
 

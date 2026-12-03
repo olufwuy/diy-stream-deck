@@ -236,6 +236,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #Segment:checked {{ background: {BG_SEGMENT}; color: {TEXT}; }}
 #SecondaryButton {{
     min-height: 40px; max-height: 40px;
+    padding: 0 18px;
     border: 1px solid {BORDER_FIELD}; border-radius: 10px;
     background: {BG_FIELD};
     color: {TEXT}; font-size: 13px; font-weight: 500;

@@ -7,13 +7,15 @@ from typing import Callable, Optional
 
 import keys
 from audio import AudioController
-from config import (AudioAction, ConfigStore, KeyAction, MacroAction, MacroStep, MediaAction, PresetAction,
-                    TextAction)
+from config import (AudioAction, ConfigStore, KeyAction, MacroAction, MacroStep, MediaAction, ObsAction,
+                    PresetAction, TextAction)
 from media import MediaController
+from obs import ObsController
 
 log = logging.getLogger("actions")
 
 STEP_GAP = 0.02          # пауза между шагами макроса — программы успевают обработать комбинацию
+CONFIRM_SECONDS = 3.0    # столько ждём второе нажатие для старта / стопа стрима
 
 
 class MacroWorker:
@@ -64,14 +66,21 @@ class ActionRunner:
     media: команда плееру на нажатие кнопки.
     preset: переключить пресет на нажатие (сама смена — через switch_preset, его даёт main.py).
     audio: мьют микрофона, громкость / мьют программы на нажатие (AudioController).
+    obs: команда OBS на нажатие; старт / стоп стрима — вторым нажатием (если включено подтверждение).
     text / macro: напечатать текст / выполнить шаги макроса — в отдельном потоке (MacroWorker).
     """
 
-    def __init__(self, store: ConfigStore, media: MediaController, audio: AudioController,
-                 switch_preset: Optional[Callable[[str], None]] = None):
+    def __init__(self, store: ConfigStore, media: MediaController, audio: AudioController, obs: ObsController,
+                 switch_preset: Optional[Callable[[str], None]] = None,
+                 confirm_stream: Callable[[], bool] = lambda: True,
+                 notify: Optional[Callable[[str, str], None]] = None):
         self._store = store
         self._media = media
         self._audio = audio
+        self._obs = obs
+        self._confirm_stream = confirm_stream
+        self._notify = notify
+        self._armed_at: Optional[float] = None        # когда нажали «стрим» в первый раз
         self._switch_preset = switch_preset
         self._held: dict[int, tuple[int, ...]] = {}   # кнопка -> зажатые ею клавиши
         self.macros = MacroWorker()
@@ -98,6 +107,11 @@ class ActionRunner:
         elif isinstance(action, AudioAction):
             log.info("Кнопка %d: звук %s %s", button, action.command, action.app)
             self._audio.command(action.command, action.app, action.step)
+        elif isinstance(action, ObsAction):
+            log.info("Кнопка %d: OBS %s %s", button, action.command, action.target)
+            if action.command == "stream" and self._confirm_stream() and not self._second_press():
+                return
+            self._obs.command(action.command, action.target)
         elif isinstance(action, PresetAction):
             log.info("Кнопка %d: пресет → %s", button, action.target)
             if self._switch_preset:
@@ -108,6 +122,17 @@ class ActionRunner:
         elif isinstance(action, MacroAction):
             log.info("Кнопка %d: макрос %r", button, action.macro)
             self.macros.run(f"Кнопка {button}: макрос {action.macro!r}", action.steps)
+
+    def _second_press(self) -> bool:
+        """True — это подтверждающее нажатие; иначе запомнить первое и попросить второе."""
+        now = time.monotonic()
+        if self._armed_at is not None and now - self._armed_at <= CONFIRM_SECONDS:
+            self._armed_at = None
+            return True
+        self._armed_at = now
+        if self._notify:
+            self._notify("Стрим: нажмите ещё раз", f"Подтвердите в течение {CONFIRM_SECONDS:.0f} секунд")
+        return False
 
     def release_all(self) -> None:
         """Отпустить всё зажатое — например, если выдернули кабель с зажатой кнопкой."""

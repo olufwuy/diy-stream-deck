@@ -19,6 +19,8 @@
   {"type": "keys", "keys": "ctrl+c"} · {"type": "text", "text": "..."} · {"type": "delay", "ms": 200}
 {"action": "audio", "command": ...} — звук Windows: "mic_mute" (микрофон по умолчанию), а также "app_mute",
 "volume_up", "volume_down" для программы "app" (часть имени exe); "step" — шаг громкости в %, по умолчанию 5.
+{"action": "obs", "command": "stream" | "record" | "scene" | "source_mute", "target": "..."} — OBS;
+"target" — имя сцены (scene) или источника звука (source_mute). Адрес и пароль OBS — в settings.json.
 GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
@@ -34,6 +36,7 @@ from typing import Callable, Optional, Union
 
 import audio
 import keys
+import obs
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
 
@@ -99,7 +102,14 @@ class AudioAction:
     label: str = ""
 
 
-Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction]
+@dataclass(frozen=True)
+class ObsAction:
+    command: str               # из obs.COMMANDS
+    target: str = ""           # сцена или источник
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction, ObsAction]
 
 
 @dataclass
@@ -201,7 +211,17 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
         if not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= 100:
             raise ConfigError(f"{where}: шаг громкости \"step\" — целое число от 1 до 100")
         return AudioAction(command=command, app=app.strip(), step=step, label=label)
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio)")
+    if kind == "obs":
+        command = raw.get("command")
+        if command not in obs.COMMANDS:
+            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(obs.COMMANDS)}")
+        if command not in obs.TARGET_COMMANDS:
+            return ObsAction(command=command, label=label)
+        target = raw.get("target")
+        if not isinstance(target, str) or not target.strip():
+            raise ConfigError(f"{where}: не указана сцена или источник \"target\"")
+        return ObsAction(command=command, target=target, label=label)   # имя в OBS — как есть
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio, obs)")
 
 
 def parse_config(data) -> Config:

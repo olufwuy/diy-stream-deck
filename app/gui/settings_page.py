@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
@@ -96,9 +96,13 @@ class SettingsPage(QWidget):
     close_to_tray_changed = Signal(bool)
     notifications_changed = Signal(bool)
     preset_hotkeys_changed = Signal(bool)
+    flash_progress = Signal(str)             # приходят из потока прошивки
+    flash_finished = Signal(bool, str)
 
     def __init__(self, settings: Settings, store: ConfigStore, config_path: Path, log_path: Path,
-                 hotkeys: Optional[GlobalHotkeys] = None):
+                 hotkeys: Optional[GlobalHotkeys] = None,
+                 flash: Optional[Callable[[Callable, Callable], None]] = None):
+        """flash(progress, done) — собрать и загрузить прошивку в фоне (firmware.start)."""
         super().__init__()
         self._settings = settings
         self._hotkeys = hotkeys
@@ -122,8 +126,8 @@ class SettingsPage(QWidget):
         close_to_tray.toggled.connect(lambda on: self._save("close_to_tray", on, self.close_to_tray_changed))
         notifications = Switch(settings.get("notifications"))
         notifications.toggled.connect(lambda on: self._save("notifications", on, self.notifications_changed))
-        confirm = Switch(False)
-        confirm.setEnabled(False)
+        confirm = Switch(settings.get("confirm_stream"))
+        confirm.toggled.connect(lambda on: self._settings.set("confirm_stream", on))
         language = ComboBox()
         language.addItem("Русский")
         language.setEnabled(False)
@@ -135,7 +139,7 @@ class SettingsPage(QWidget):
                        "Крестик окна не выключает программу — кнопки продолжают работать", close_to_tray),
             SettingRow("Уведомления", "Смена пресета, ошибки в config.json", notifications),
             SettingRow("Подтверждать опасные действия",
-                       "Старт и стоп стрима — двойным нажатием кнопки (появится вместе с OBS)", confirm, "этап 8"),
+                       "Старт и стоп стрима — двойным нажатием кнопки", confirm),
             SettingRow("Язык", "Интерфейс программы", language),
         ])
 
@@ -192,6 +196,23 @@ class SettingsPage(QWidget):
         config_section = self._section("Конфигурация", [card])
         config_section.layout().addWidget(self._config_status)
 
+        # --- прошивка ---
+        self._flash = flash
+        self.flash_button = _button("Прошить контроллер")
+        self.flash_button.setEnabled(flash is not None)
+        self.flash_button.clicked.connect(self._confirm_flash)
+        self.flash_status = _label(name="Note", wrap=True)
+        self.flash_status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.flash_status.hide()
+        firmware_section = self._section("Прошивка", [
+            SettingRow("Прошивка контроллера",
+                       "Собирает firmware/streamdeck/streamdeck.ino и загружает в Pico. "
+                       "Нужен Arduino IDE с ядром arduino-pico.", self.flash_button),
+        ])
+        firmware_section.layout().addWidget(self.flash_status)
+        self.flash_progress.connect(self._show_flash)
+        self.flash_finished.connect(self._on_flashed)
+
         # --- о программе ---
         about = QHBoxLayout()
         about.addWidget(_label(f"Стримдек · версия программы {APP_VERSION}", "Caption"))
@@ -207,7 +228,7 @@ class SettingsPage(QWidget):
         content.setObjectName("PresetsList")
         column = QVBoxLayout()
         column.setSpacing(22)
-        for widget in (general, launch, hotkeys, config_section):
+        for widget in (general, launch, hotkeys, config_section, firmware_section):
             column.addWidget(widget)
         column.addLayout(about)
         column.addStretch()
@@ -232,6 +253,29 @@ class SettingsPage(QWidget):
         layout.addWidget(scroll, 1)
 
         self.apply_hotkeys()
+
+    def _confirm_flash(self) -> None:
+        box = QMessageBox(QMessageBox.Question, "Прошить контроллер",
+                          "Заменить прошивку в контроллере на текущий streamdeck.ino? "
+                          "Во время загрузки кнопки не работают, не отключайте плату.",
+                          QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText("Прошить")
+        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.setDefaultButton(QMessageBox.Cancel)
+        if box.exec() == QMessageBox.Yes:
+            self.start_flash()
+
+    def start_flash(self) -> None:
+        self.flash_button.setEnabled(False)
+        self._flash(self.flash_progress.emit, self.flash_finished.emit)
+
+    def _show_flash(self, text: str) -> None:
+        self.flash_status.setText(text)
+        self.flash_status.show()
+
+    def _on_flashed(self, ok: bool, text: str) -> None:
+        self.flash_button.setEnabled(True)
+        self._show_flash(("✓ " if ok else "✕ Не получилось (подробности — в журнале событий):\n") + text)
 
     @staticmethod
     def _section(title: str, rows: list[QWidget]) -> QWidget:

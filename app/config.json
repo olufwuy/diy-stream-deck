@@ -3,24 +3,49 @@
   "active_preset": "default",
   "presets": {
     "default": {
-      "1": { "action": "key", "keys": "ralt", "label": "буква (проверка в Блокноте)", "icon": "mic_off" },
-      "2": { "action": "key", "keys": "ctrl+shift+esc", "label": "task manager" },
-      "3": { "action": "key", "keys": "ctrl+a", "label": "выделить всё" },
-      "5": { "action": "preset", "preset": "next", "label": "test" },
+      "2": { "action": "key", "keys": "ctrl+alt+esc", "label": "task manager", "color": "#FF6B6B" },
+      "3": { "action": "audio", "command": "mic_mute", "label": "микро", "icon": "mic_off", "color": "#FF6B6B" },
+      "5": { "action": "preset", "preset": "next", "label": "test", "icon": "macro" },
+      "6": { "action": "key", "keys": "play_pause", "label": "звук вкл/выкл", "icon": "headphones", "color": "#FF6B6B" },
+      "7": { "action": "media", "app": "comet", "command": "play_pause", "label": "браузер пауза", "color": "#5CC8F0" },
+      "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify pp", "color": "#5BD08A" },
+      "4": { "action": "media", "app": "spotify", "command": "next", "color": "#5BD08A" }
+    },
+    "preset2": {
+      "8": { "action": "media", "app": "spotify", "command": "play_pause", "color": "#5BD08A", "label": "spotify" },
+      "5": { "action": "audio", "command": "mic_mute", "icon": "mic_off", "color": "#FF6B6B" },
+      "1": { "action": "obs", "command": "source_mute", "target": "disc", "color": "#A78BFA", "label": "discord mute" },
+      "2": { "action": "obs", "command": "source_mute", "target": "Camera", "color": "#A78BFA", "label": "camera on\\off", "icon": "record" },
+      "3": { "action": "obs", "command": "source_mute", "target": "subs", "color": "#A78BFA", "label": "subs mute" },
+      "4": { "action": "obs", "command": "scene", "target": "Scene", "color": "#A78BFA" }
+    },
+    "preset3": {
+      "1": { "action": "audio", "command": "mic_mute", "label": "микро", "icon": "mic_off" },
+      "2": { "action": "key", "keys": "ctrl", "label": "task manager" },
+      "3": { "action": "obs", "command": "source_mute", "target": "disc", "label": "test2" },
+      "5": { "action": "macro", "macro": "macro1", "label": "test", "icon": "macro" },
       "6": { "action": "key", "keys": "play_pause", "label": "звук вкл/выкл" },
       "7": { "action": "media", "app": "comet", "command": "play_pause", "label": "браузер пауза", "color": "#5CC8F0" },
       "8": { "action": "media", "app": "spotify", "command": "play_pause", "label": "Spotify pp", "color": "#5BD08A" },
-      "4": { "action": "media", "app": "spotify", "command": "prev", "color": "#5BD08A" }
-    },
-    "preset2": {
-      "1": { "action": "key", "keys": "g", "color": "#ECEDEF" },
-      "2": { "action": "key", "keys": "p+o+s+h+o+l+space+n+a+h+u+i" },
-      "3": { "action": "key", "keys": "shift+a" },
-      "5": { "action": "preset", "preset": "next" },
-      "6": { "action": "preset", "preset": "default" }
+      "4": { "action": "media", "app": "spotify", "command": "next", "color": "#5BD08A" }
     }
   },
   "preset_meta": {
-    "preset2": { "title": "Тест", "color": "#A78BFA" }
+    "preset2": { "title": "OBS", "color": "#A78BFA" },
+    "preset3": { "title": "Else", "color": "#8EA6FF" }
+  },
+  "macros": {
+    "macro1": {
+      "title": "test1",
+      "steps": [{"type": "keys", "keys": "ctrl+a"}, {"type": "keys", "keys": "ctrl+c"}, {"type": "keys", "keys": "right"}, {"type": "keys", "keys": "ctrl+v"}]
+    },
+    "macro2": {
+      "title": "Макрос 1",
+      "steps": [{"type": "text", "text": "Привет!"}]
+    },
+    "macro3": {
+      "title": "Макрос 2",
+      "steps": [{"type": "keys", "keys": "r"}]
+    }
   }
 }

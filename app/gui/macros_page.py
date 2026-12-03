@@ -237,6 +237,10 @@ class MacroItem(QPushButton):
         layout.addWidget(title)
         layout.addWidget(sub)
 
+    def sizeHint(self) -> QSize:
+        # QPushButton считает размер по своему тексту и не видит вложенные подписи — строка сжималась в полоску.
+        return self.layout().sizeHint()
+
 
 class MacrosPage(QWidget):
     run_requested = Signal(str)        # «Проверить»: выполнить макрос (id) — main.py отдаёт его MacroWorker

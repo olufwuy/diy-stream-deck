@@ -9,7 +9,8 @@ import logging
 import re
 import threading
 import time
-from typing import Callable, Optional
+from contextlib import contextmanager
+from typing import Callable, Iterator, Optional
 
 import serial
 from serial.tools import list_ports
@@ -66,6 +67,8 @@ class DeviceReader:
         self._on_status = on_status or (lambda port: None)
         self._stop = threading.Event()
         self._reconnect = threading.Event()
+        self._paused = threading.Event()       # порт нужен другому (прошивка)
+        self._port_lock = threading.Lock()     # занят, пока порт открыт нами
         self._busy_logged = False   # чтобы не писать «порт занят» каждые 2 с
         self._thread = threading.Thread(target=self._run, name="DeviceReader", daemon=True)
         self.port: Optional[str] = None
@@ -91,6 +94,20 @@ class DeviceReader:
         self.preferred_port = port or None
         if self.port and self.port != (self.preferred_port or find_pico_port()):
             self.reconnect()
+
+    @contextmanager
+    def suspended(self) -> Iterator[None]:
+        """Закрыть порт и не открывать его до выхода из блока (на время прошивки)."""
+        self._paused.set()
+        try:
+            with self._port_lock:
+                yield
+        finally:
+            self._paused.clear()
+
+    def target_port(self) -> Optional[str]:
+        """Порт платы, с которой работаем (выбранный вручную или найденная Pico)."""
+        return self._find_port()
 
     def _find_port(self) -> Optional[str]:
         if self.preferred_port:
@@ -119,8 +136,13 @@ class DeviceReader:
 
             searching_logged = False
             self._reconnect.clear()
+            if self._paused.is_set():
+                self._stop.wait(READ_TIMEOUT)
+                continue
             try:
-                if self._read_port(port):
+                with self._port_lock:
+                    reconnect = not self._paused.is_set() and self._read_port(port)
+                if reconnect:
                     continue  # переподключение по просьбе — сразу ищем снова, без паузы
             except serial.SerialException as exc:
                 # pyserial на Windows: "could not open port 'COM5': PermissionError(13, ...)"
@@ -146,7 +168,7 @@ class DeviceReader:
             self.busy_port = None
             log.info("Подключено: %s", port)
             self._set_port(port)
-            while not self._stop.is_set():
+            while not self._stop.is_set() and not self._paused.is_set():
                 if self._reconnect.is_set():
                     log.info("Переподключаюсь к %s по запросу", port)
                     return True

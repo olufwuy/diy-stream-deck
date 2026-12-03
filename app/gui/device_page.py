@@ -277,10 +277,9 @@ class DevicePage(QWidget):
         mem_info.add("free", "Свободные пины (энкодеры)", FREE_PINS, mono=True)
         memory.body.addWidget(mem_info)
 
-        firmware = Card("Прошивка", _label("позже", "PickerSoon"))
-        firmware.body.addWidget(_label("Версию прошивка пока не сообщает. Обновление — файлом .uf2: Pico в режиме "
-                                       "BOOTSEL видна как флешка; из программы — на следующих этапах.",
-                                       "Note", wrap=True))
+        firmware = Card("Прошивка")
+        firmware.body.addWidget(_label("Версию прошивка пока не сообщает. Загрузить её из программы — "
+                                       "«Настройки» → «Прошить контроллер».", "Note", wrap=True))
 
         # --- раскладка: две колонки карточек ---
         left = QVBoxLayout()
