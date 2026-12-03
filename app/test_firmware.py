@@ -1,6 +1,8 @@
 """Самопроверка прошивки без платы и arduino-cli: py app/test_firmware.py"""
 
+import tempfile
 import time
+from pathlib import Path
 
 import device
 import firmware
@@ -31,7 +33,27 @@ def _wait(condition) -> None:
         time.sleep(0.01)
 
 
+def check_find_cli() -> None:
+    """Свой arduino-cli из TOOLS_DIR побеждает PATH и Arduino IDE; без него — прежний порядок."""
+    saved = firmware.TOOLS_DIR, firmware.shutil.which
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            firmware.TOOLS_DIR = Path(tmp)
+            firmware.shutil.which = lambda name: "PATH-cli"
+            assert firmware.find_cli()[0] == "PATH-cli"            # своего нет — PATH
+            (Path(tmp) / "arduino-cli.exe").write_bytes(b"")
+            assert firmware.find_cli()[0] == "PATH-cli"            # exe есть, ядра нет — PATH
+            (Path(tmp) / "data" / "packages" / "rp2040").mkdir(parents=True)
+            assert firmware.find_cli() == [str(Path(tmp) / "arduino-cli.exe")]   # yaml ещё нет
+            (Path(tmp) / "arduino-cli.yaml").write_text("x", encoding="utf-8")
+            assert firmware.find_cli() == [str(Path(tmp) / "arduino-cli.exe"), "--config-file",
+                                           str(Path(tmp) / "arduino-cli.yaml")]
+    finally:
+        firmware.TOOLS_DIR, firmware.shutil.which = saved
+
+
 def main() -> None:
+    check_find_cli()
     device.serial.Serial = FakeSerial
     device.find_pico_port = lambda: "COM99"
     reader = device.DeviceReader(lambda *event: None)

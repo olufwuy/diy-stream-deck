@@ -1,6 +1,7 @@
 """Прошивка Pico из программы: firmware/streamdeck собирается и загружается через arduino-cli.
 
-arduino-cli входит в Arduino IDE 2; ядро arduino-pico должно быть установлено в самой IDE.
+Инструменты ставит setup.bat в TOOLS_DIR (свой arduino-cli + ядро arduino-pico); запасной вариант —
+arduino-cli из PATH или из Arduino IDE 2 (ядро тогда должно быть установлено в самой IDE).
 Сборка идёт, пока кнопки ещё работают; порт освобождается только на время загрузки.
 Плата в режиме BOOTSEL (без COM-порта) тоже прошивается.
 """
@@ -21,6 +22,8 @@ log = logging.getLogger("firmware")
 SKETCH = Path(__file__).resolve().parent.parent / "firmware" / "streamdeck"
 FQBN = "rp2040:rp2040:rpipico:usbstack=tinyusb"      # те же настройки платы, что в Arduino IDE
 BUILD_DIR = Path(tempfile.gettempdir()) / "streamdeck-firmware"   # остаётся — повторная сборка быстрее
+# Свои инструменты прошивки (ставит setup.ps1, тот же путь там), вне папки проекта — тулчейн большой.
+TOOLS_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "DIYStreamDeck" / "arduino"
 BOOTSEL_PORT = "UF2_Board"      # так arduino-pico называет плату в режиме BOOTSEL
 COMPILE_TIMEOUT = 600           # первая сборка бывает долгой
 UPLOAD_TIMEOUT = 120
@@ -32,12 +35,16 @@ class FlashError(Exception):
 
 
 def find_cli() -> list[str]:
-    """Команда запуска arduino-cli (с настройками Arduino IDE, если они есть)."""
+    """Команда запуска arduino-cli: свой из TOOLS_DIR, затем PATH, затем Arduino IDE 2."""
+    own = TOOLS_DIR / "arduino-cli.exe"
+    own_config = TOOLS_DIR / "arduino-cli.yaml"
+    if own.is_file() and (TOOLS_DIR / "data" / "packages" / "rp2040").is_dir():   # ядро доустановлено
+        return [str(own), "--config-file", str(own_config)] if own_config.is_file() else [str(own)]
     tail = Path("Arduino IDE", "resources", "app", "lib", "backend", "resources", "arduino-cli.exe")
     roots = (os.environ.get("LOCALAPPDATA", "") + r"\Programs", os.environ.get("ProgramFiles", ""))
     found = shutil.which("arduino-cli") or next((str(Path(r) / tail) for r in roots if (Path(r) / tail).is_file()), None)
     if not found:
-        raise FlashError("не найден arduino-cli — установите Arduino IDE 2")
+        raise FlashError("нет инструментов прошивки — запустите setup.bat (или установите Arduino IDE 2)")
     config = Path.home() / ".arduinoIDE" / "arduino-cli.yaml"
     return [found, "--config-file", str(config)] if config.is_file() else [found]
 

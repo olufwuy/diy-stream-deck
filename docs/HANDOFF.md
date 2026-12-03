@@ -117,13 +117,21 @@
   порт и идёт загрузка. Нет COM-порта — шьётся плата в BOOTSEL. Настройки платы — FQBN в firmware.py.
   Проверки: `py app/test_firmware.py` (без платы и arduino-cli).
 
-- **Установка на другой ПК** (9.1): `setup.bat` (двойной клик) запускает `setup.ps1` в корне. Проверяет Python
+- **Установка на другой ПК** (9a): `setup.bat` (двойной клик) запускает `setup.ps1` в корне. Проверяет Python
   (`py -3`, иначе `python`; если нет — предлагает `winget install Python.Python.3.13` и просит перезапуск окна),
   создаёт `.venv`, ставит `app/requirements.txt`, проверяет импорты (serial, winrt, PySide6.QtWidgets), ищет плату
   по PICO_USB_IDS из device.py, предлагает ярлык на рабочем столе. Ярлык берёт pythonw.exe из `.venv`; автозапуск
   тоже берёт pythonw рядом с запущенным интерпретатором, так что из `.venv` он ведёт туда же. Ключи: `-Yes` (на все
   вопросы «да»), `-NoShortcut`. Повторный запуск безопасен. Проверено: `setup.ps1 -Yes -NoShortcut` на ПК владельца —
   всё ✔, плата найдена, код выхода 0. Не проверено: чистый ПК без Python (ветка winget), создание ярлыка.
+  **9b** — прошивка без Arduino IDE: шаг 5 в setup.ps1 («Инструменты прошивки», по согласию) ставит в
+  `%LOCALAPPDATA%\DIYStreamDeck\arduino` свой arduino-cli 1.6.0 и ядро arduino-pico 6.4.0 (rp2040:rp2040) со своим
+  arduino-cli.yaml. Около 300 МБ, вне iCloud, Arduino IDE не трогается. Версии закреплены в начале setup.ps1, путь —
+  TOOLS_DIR в app/firmware.py. `find_cli()` ищет свой arduino-cli → PATH → Arduino IDE 2. Без инструментов «Прошить
+  контроллер» пишет «нет инструментов прошивки — запустите setup.bat (или установите Arduino IDE 2)». Повторный запуск
+  шага 5 сразу ✔; `-DryRunInstall` только печатает команды. Проверка порядка поиска: `py app/test_firmware.py`.
+  Проверено: установка на ПК владельца, сборка скетча своим arduino-cli (78 КБ). Не проверено: загрузка в плату своим
+  arduino-cli, чистый ПК. Лог (app/streamdeck.log) путь к cli не пишет.
 
 ## Порядок этапов (предложение)
 1. ✔ Каркас окна: рамка, боковое меню, 5 пустых разделов, тема из токенов, трей, закрытие в трей. Старое ядро работает как раньше.
@@ -139,6 +147,6 @@
 8. Интеграции и прошивка, по шагам: ✔ **8a** звук (Core Audio), ✔ **8b** OBS (obs-websocket),
    ✔ **8c** прошивка из программы;
    дальше — HID в прошивке (режим KEY), подсветка, DonationAlerts.
-9. ◐ **Установка на другой ПК**: ✔ **9.1** `setup.bat`/`setup.ps1` (Python, `.venv`, `requirements.txt`, проверка, ярлык);
-   дальше: прошивка без Arduino IDE (свой `arduino-cli` + ядро arduino-pico или готовый `.uf2`), README. План и шаги — в docs/plan.md,
-   раздел «Установка на другой ПК».
+9. ◐ **Установка на другой ПК**: ✔ **9a** `setup.bat`/`setup.ps1` (Python, `.venv`, `requirements.txt`, проверка, ярлык);
+   ✔ **9b** прошивка без Arduino IDE (свой `arduino-cli` + ядро arduino-pico в `%LOCALAPPDATA%\DIYStreamDeck\arduino`);
+   дальше: запасной готовый `.uf2`, README. План и шаги — в docs/plan.md, раздел «Установка на другой ПК».

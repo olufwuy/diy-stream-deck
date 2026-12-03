@@ -1,11 +1,14 @@
-﻿# Установка DIY Stream Deck: Python, .venv, библиотеки, проверка импортов и платы, ярлык.
+﻿# Установка DIY Stream Deck: Python, .venv, библиотеки, проверка импортов, инструменты прошивки, плата, ярлык.
 # Повторный запуск безопасен. Ключи: -Yes (на все вопросы «да»), -NoShortcut (без ярлыка).
-# Служебные: -ShortcutFolder <папка> (ярлык не на рабочий стол), -DryRunInstall (только печатать команды установки Python).
+# Служебные: -ShortcutFolder <папка> (ярлык не на рабочий стол), -DryRunInstall (только печатать команды установки Python и инструментов прошивки).
 param([switch]$Yes, [switch]$NoShortcut, [string]$ShortcutFolder = "", [switch]$DryRunInstall)
 
 $PythonVersion = "3.13.7"                  # версия Python для запасного установщика python.org — менять только здесь
 $PythonWingetId = "Python.Python.3.13"     # то же для winget (должна совпадать по major.minor)
 $MinPython = [version]"3.10"
+$ArduinoCliVersion = "1.6.0"               # версия arduino-cli (zip с downloads.arduino.cc) — менять только здесь
+$ArduinoPicoVersion = "6.4.0"              # версия ядра rp2040:rp2040 (arduino-pico)
+$RpUrl = "https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json"
 
 $ErrorActionPreference = "Continue"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -16,6 +19,7 @@ Set-Location $Root
 $Venv = Join-Path $Root ".venv"
 $VenvPy = Join-Path $Venv "Scripts\python.exe"
 $report = [ordered]@{}
+$ToolsDir = Join-Path $env:LOCALAPPDATA "DIYStreamDeck\arduino"   # тот же путь, что TOOLS_DIR в app/firmware.py
 
 function Ask($question) {
     if ($Yes) { Write-Host "$question [Y/N] Y (-Yes)"; return $true }
@@ -188,8 +192,79 @@ foreach ($m in "serial", "winrt.windows.media.control", "PySide6.QtWidgets") {
 }
 $report["Импорт модулей"] = $allImports
 
-# --- e. плата ---
-Step "5. Поиск платы"
+# --- e. инструменты прошивки ---
+Step "5. Инструменты прошивки"
+$FlashCli = Join-Path $ToolsDir "arduino-cli.exe"
+$FlashYaml = Join-Path $ToolsDir "arduino-cli.yaml"
+
+function Test-FlashTools {
+    if (-not (Test-Path $FlashCli) -or -not (Test-Path $FlashYaml)) { return $false }
+    $list = & $FlashCli --config-file $FlashYaml core list 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    return ($code -eq 0 -and $list -match 'rp2040:rp2040')
+}
+
+# Возвращает $true при успехе; при ошибке печатает причину (скрипт при этом идёт дальше).
+function Install-FlashTools {
+    $zipUrl = "https://downloads.arduino.cc/arduino-cli/arduino-cli_${ArduinoCliVersion}_Windows_64bit.zip"
+    $zip = Join-Path $env:TEMP "arduino-cli_${ArduinoCliVersion}.zip"
+    $cfg = @("--config-file", $FlashYaml)
+    $q = $ToolsDir.Replace("'", "''")      # апострофы в путях удваиваются (YAML, одинарные кавычки)
+    $yaml = @"
+directories:
+  data: '$q\data'
+  downloads: '$q\downloads'
+  user: '$q\user'
+board_manager:
+  additional_urls:
+    - $RpUrl
+"@
+    if ($DryRunInstall) {
+        Write-Host "[dry-run] Invoke-WebRequest -Uri $zipUrl -OutFile $zip"
+        Write-Host "[dry-run] Expand-Archive -Path $zip -DestinationPath $ToolsDir -Force"
+        Write-Host "[dry-run] запись ${FlashYaml}:"
+        Write-Host $yaml
+        Write-Host "[dry-run] $FlashCli $($cfg -join ' ') core update-index"
+        Write-Host "[dry-run] $FlashCli $($cfg -join ' ') core install rp2040:rp2040@$ArduinoPicoVersion"
+        return $false
+    }
+    try {
+        New-Item -ItemType Directory -Force -Path $ToolsDir | Out-Null
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        if (-not (Test-Path $FlashCli)) {
+            Write-Host "Скачиваю arduino-cli $ArduinoCliVersion ..."
+            Invoke-WebRequest -Uri $zipUrl -OutFile $zip -UseBasicParsing
+            Expand-Archive -Path $zip -DestinationPath $ToolsDir -Force
+        }
+        if (-not (Test-Path $FlashCli)) { throw "arduino-cli.exe не появился в $ToolsDir" }
+        [IO.File]::WriteAllText($FlashYaml, $yaml, (New-Object Text.UTF8Encoding $false))
+        Write-Host "Обновляю список плат ..."
+        & $FlashCli @cfg core update-index | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "core update-index завершился с кодом $LASTEXITCODE" }
+        Write-Host "Устанавливаю ядро arduino-pico $ArduinoPicoVersion (долго, ~300 МБ) ..."
+        & $FlashCli @cfg core install "rp2040:rp2040@$ArduinoPicoVersion" | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw "core install завершился с кодом $LASTEXITCODE" }
+        return (Test-FlashTools)
+    } catch {
+        Write-Host "✘ не удалось установить инструменты прошивки: $_" -ForegroundColor Red
+        Write-Host "  Нужен интернет. Запустите setup.bat ещё раз — установка продолжится." -ForegroundColor Yellow
+        return $false
+    } finally {
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+    }
+}
+
+if (Test-FlashTools) { Write-Host "✔ инструменты прошивки уже установлены ($ToolsDir)" -ForegroundColor Green; $report["Инструменты прошивки"] = $true }
+elseif (Ask "Установить инструменты прошивки (arduino-cli + ядро arduino-pico, ~300 МБ, 5–15 минут)? Нужны, чтобы прошивать плату из программы") {
+    $okTools = [bool](Install-FlashTools | Select-Object -Last 1)
+    if ($DryRunInstall) { $report["Инструменты прошивки"] = $null }
+    elseif ($okTools) { Write-Host "✔ инструменты прошивки установлены" -ForegroundColor Green; $report["Инструменты прошивки"] = $true }
+    else { $report["Инструменты прошивки"] = $false }
+} else { Write-Host "пропущено"; $report["Инструменты прошивки"] = $null }
+
+# --- f. плата ---
+Step "6. Поиск платы"
 $AppDir = Join-Path $Root "app"
 $findCode = @'
 import sys
@@ -206,8 +281,8 @@ if ($ports.Count -gt 0) { Write-Host "✔ плата найдена: $($ports -j
 else { Write-Host "✘ плата не найдена — подключите и проверьте кабель" -ForegroundColor Yellow }
 $report["Плата (COM-порт)"] = ($ports.Count -gt 0)
 
-# --- f. ярлык ---
-Step "6. Ярлык на рабочем столе"
+# --- g. ярлык ---
+Step "7. Ярлык на рабочем столе"
 if ($NoShortcut) { Write-Host "пропущено (-NoShortcut)"; $report["Ярлык"] = $null }
 elseif (Ask "Создать ярлык на рабочем столе?") {
     $lnkCode = @'
@@ -233,7 +308,7 @@ print(system.create_desktop_shortcut(icon, folder=folder))
     else { Write-Host "✘ ярлык не создан: $out" -ForegroundColor Red; $report["Ярлык"] = $false }
 } else { Write-Host "пропущено"; $report["Ярлык"] = $null }
 
-# --- g. итог ---
+# --- h. итог ---
 Step "Итог"
 foreach ($k in $report.Keys) {
     $v = $report[$k]
