@@ -23,6 +23,10 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
+import startup_check
+
+startup_check.ensure_or_exit()      # до PySide6 и модулей, которые его тянут: нет библиотек — понятное окно
+
 from PySide6.QtCore import QCoreApplication, QTimer
 from PySide6.QtWidgets import QApplication
 
@@ -55,6 +59,24 @@ RUN_NOW_HOLD_MS = 80        # «Выполнить сейчас»: скольк�
 
 log = logging.getLogger("main")
 
+ERROR_NOTIFY_INTERVAL = 30.0
+_error_limit = startup_check.RateLimiter(ERROR_NOTIFY_INTERVAL)
+_error_notify: list = [None]    # bridge.notify.emit, когда мост создан (emit безопасен из любого потока)
+_tray: list = [None]            # иконка трея, чтобы убрать её при падении на старте
+_started = [False]            # трей показан: дальше ошибки идут уведомлением, а не окном
+
+
+def report_error(exc_type, exc_value) -> None:
+    """Короткое уведомление о необработанной ошибке (не чаще раза в 30 с)."""
+    notify = _error_notify[0]
+    if notify is None or not _error_limit.allow():
+        return
+    brief = f"{exc_type.__name__}: {str(exc_value)[:100]}" if str(exc_value) else exc_type.__name__
+    try:
+        notify("Стримдек", f"Внутренняя ошибка: {brief}. Подробности — в журнале app\\streamdeck.log")
+    except Exception:
+        pass
+
 
 def setup_logging() -> None:
     handlers: list[logging.Handler] = [
@@ -66,13 +88,48 @@ def setup_logging() -> None:
                         format="%(asctime)s %(levelname)-7s %(name)-8s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
 
     # Необработанные ошибки (в т.ч. в слотах Qt) — в лог, а не в несуществующую консоль.
-    sys.excepthook = lambda *exc: log.critical("Необработанная ошибка", exc_info=exc)
-    threading.excepthook = lambda args: log.critical(
-        "Необработанная ошибка в потоке %s", args.thread.name if args.thread else "?",
-        exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+    def on_exception(exc_type, exc_value, exc_tb) -> None:
+        log.critical("Необработанная ошибка", exc_info=(exc_type, exc_value, exc_tb))
+        report_error(exc_type, exc_value)
+
+    def on_thread_exception(args) -> None:
+        log.critical("Необработанная ошибка в потоке %s", args.thread.name if args.thread else "?",
+                     exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+        report_error(args.exc_type, args.exc_value)
+
+    sys.excepthook = on_exception
+    threading.excepthook = on_thread_exception
 
 
 def main() -> int:
+    """Запуск. Ошибка до показа трея — окном с путём к журналу (под pythonw трассировки не видно)."""
+    try:
+        return _run()
+    except Exception as exc:
+        if not logging.getLogger().handlers:
+            try:
+                setup_logging()
+            except Exception:
+                pass
+        log.critical("Ошибка при запуске", exc_info=True)
+        if _started[0]:
+            raise
+        if _tray[0] is not None:
+            try:
+                _tray[0].hide()
+            except Exception:
+                pass
+        try:
+            single_instance.release()
+        except Exception:
+            pass
+        startup_check.show_error(
+            "DIY Stream Deck", f"Программа не смогла запуститься.\n\n{type(exc).__name__}: {str(exc)[:200]}\n\n"
+                               f"Подробности — в журнале:\n{LOG_PATH}")
+        return 1
+
+
+def _run() -> int:
     # Запустили двойным кликом по main.py — Windows создала консоль только для нас: перезапускаемся
     # через pythonw.exe, а этот процесс (и окно консоли вместе с ним) сразу закрывается.
     if system.relaunch_without_console(sys.argv[1:]):
@@ -119,6 +176,8 @@ def main() -> int:
                           confirm_stream=lambda: settings.get("confirm_stream"), notify=bridge.notify.emit)
     audio.on_mic = bridge.mic_changed.emit
     obs.on_notify = bridge.notify.emit
+    media.on_notify = bridge.notify.emit
+    _error_notify[0] = bridge.notify.emit
     store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
 
     suppress_actions = threading.Event()   # идёт «Тест кнопок» в разделе «Устройство»
@@ -142,6 +201,7 @@ def main() -> int:
     window.close_to_tray = settings.get("close_to_tray")
     tray = TrayIcon(CONFIG_PATH, LOG_PATH)
     tray.notifications_enabled = settings.get("notifications")
+    _tray[0] = tray
     preset_ops = PresetOps(store.update, store.raw)
 
     def save_buttons(data: dict) -> None:
@@ -305,6 +365,7 @@ def main() -> int:
     media.start()
     reader.start()
     log.info("Работаю. Окно — по клику на иконку в трее, выход — через её меню.")
+    _started[0] = True
     return app.exec()
 
 

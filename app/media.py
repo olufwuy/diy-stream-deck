@@ -15,12 +15,22 @@ import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from winrt.windows.media.control import (
-    GlobalSystemMediaTransportControlsSessionManager as SessionManager,
-    GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
-)
+import startup_check
+
+try:
+    from winrt.windows.media.control import (
+        GlobalSystemMediaTransportControlsSessionManager as SessionManager,
+        GlobalSystemMediaTransportControlsSessionPlaybackStatus as PlaybackStatus,
+    )
+    HAVE_WINRT = True
+except ImportError:         # winrt необязателен: без него не работают только медиа-кнопки
+    SessionManager = PlaybackStatus = None
+    HAVE_WINRT = False
 
 log = logging.getLogger("media")
+
+NO_WINRT_TEXT = "Медиа-кнопки не работают: нет библиотеки winrt — запустите setup.bat"
+NOTIFY_INTERVAL = 60.0      # не чаще раза в минуту
 
 COMMANDS = ("play_pause", "play", "pause", "next", "prev")
 
@@ -105,6 +115,13 @@ class MediaController:
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, name="Media", daemon=True)
         self._manager: Optional[SessionManager] = None
+        self.on_notify: Optional[Callable[[str, str], None]] = None   # заголовок, текст
+        self._notify_limit = startup_check.RateLimiter(NOTIFY_INTERVAL)
+
+    def _no_winrt(self) -> None:
+        log.warning(NO_WINRT_TEXT)
+        if self.on_notify and self._notify_limit.allow():
+            self.on_notify("Медиа", NO_WINRT_TEXT)
 
     def start(self) -> None:
         self._thread.start()
@@ -115,11 +132,18 @@ class MediaController:
 
     def command(self, app: str, command: str) -> None:
         """Отправить команду и сразу вернуться (поток порта не ждёт плеер)."""
+        if not HAVE_WINRT:
+            self._no_winrt()
+            return
         future = asyncio.run_coroutine_threadsafe(self._command(app, command), self._loop)
         future.add_done_callback(self._log_result)
 
     def request_sessions(self, callback: Callable[[Optional[list[SessionInfo]]], None]) -> None:
         """Список текущих медиасессий (для GUI). callback вызывается из потока медиа; None — ошибка."""
+        if not HAVE_WINRT:
+            callback(None)
+            return
+
         def done(future) -> None:
             try:
                 result = future.result()
@@ -166,6 +190,9 @@ async def _cli(args: list[str]) -> None:
 
 
 if __name__ == "__main__":
+    if not HAVE_WINRT:
+        print(NO_WINRT_TEXT)
+        sys.exit(1)
     if len(sys.argv) not in (1, 3) or (len(sys.argv) == 3 and sys.argv[2] not in COMMANDS):
         print(__doc__)
         print("Команды:", ", ".join(COMMANDS))

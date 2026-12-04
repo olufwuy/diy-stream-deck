@@ -28,6 +28,19 @@ def acquire() -> bool:
     return ctypes.get_last_error() != ERROR_ALREADY_EXISTS
 
 
+def release() -> None:
+    """Отпустить mutex (программа не смогла запуститься — не мешать следующему запуску)."""
+    global _mutex
+    if _mutex:
+        try:
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle(_mutex)
+        except Exception:
+            pass
+    _mutex = None
+
+
 def ask_running_to_show(timeout_ms: int = 1000) -> bool:
     """Попросить уже запущенный экземпляр показать окно. False — он не ответил."""
     socket = QLocalSocket()
