@@ -73,7 +73,15 @@ def flash(device: DeviceReader, progress: Callable[[str], None]) -> None:
     with device.suspended():
         port = device.target_port() or BOOTSEL_PORT
         log.info("Прошиваю %s", port)
-        _run([*cli, "upload", "--fqbn", FQBN, "--input-dir", BUILD_DIR, "--port", port, SKETCH], UPLOAD_TIMEOUT)
+        upload = [*cli, "upload", "--fqbn", FQBN, "--input-dir", BUILD_DIR, "--port"]
+        try:
+            _run([*upload, port, SKETCH], UPLOAD_TIMEOUT)
+        except FlashError as exc:
+            # uf2conv ждёт диск RPI-RP2 после сброса только 10 с, а Windows (и ВМ) монтирует его дольше
+            if port == BOOTSEL_PORT or "No drive to deploy" not in str(exc):
+                raise
+            log.info("Диск RPI-RP2 не успел появиться, жду ещё раз")
+            _run([*upload, BOOTSEL_PORT, SKETCH], UPLOAD_TIMEOUT)
 
 
 def start(device: DeviceReader, progress: Callable[[str], None], done: Callable[[bool, str], None]) -> None:

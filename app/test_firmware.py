@@ -68,19 +68,24 @@ def main() -> None:
         calls.append((step, FakeSerial.opened, port))
         if fail == step:
             raise firmware.FlashError("сломалось")
+        if fail == "nodrive" and port == "COM99":
+            raise firmware.FlashError("Scanning for RP2040 devices\nNo drive to deploy.")
 
     firmware.find_cli = lambda: ["cli"]
     firmware._run = run
     for fail, expected in (("", [("compile", 1, None), ("upload", 0, "COM99")]),
                            ("compile", [("compile", 1, None)]),               # порт не трогали
-                           ("upload", [("compile", 1, None), ("upload", 0, "COM99")])):
+                           ("upload", [("compile", 1, None), ("upload", 0, "COM99")]),
+                           # диск не успел появиться — второй заход на диск, без сброса
+                           ("nodrive", [("compile", 1, None), ("upload", 0, "COM99"),
+                                        ("upload", 0, firmware.BOOTSEL_PORT)])):
         calls.clear()
         try:
             firmware.flash(reader, lambda text: None)
         except firmware.FlashError:
             assert fail
         else:
-            assert not fail
+            assert fail in ("", "nodrive")
         assert calls == expected, (fail, calls)
         _wait(lambda: reader.port == "COM99")      # после прошивки (и после ошибки) подключаемся снова
 
