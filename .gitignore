@@ -7,3 +7,4 @@ app/backups/
 app/*.tmp
 app/gui/assets/streamdeck.ico
 graphify-out/
+dist/

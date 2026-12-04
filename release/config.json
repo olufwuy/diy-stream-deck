@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "active_preset": "default",
+  "presets": {
+    "default": {
+      "1": { "action": "key", "keys": "prev_track", "label": "Назад", "icon": "prev", "color": "#5BD08A" },
+      "2": { "action": "key", "keys": "play_pause", "label": "Пауза", "icon": "play_pause", "color": "#5BD08A" },
+      "3": { "action": "key", "keys": "next_track", "label": "Дальше", "icon": "next", "color": "#5BD08A" },
+      "4": { "action": "audio", "command": "mic_mute", "label": "Микрофон", "icon": "mic_off", "color": "#FF6B6B" },
+      "5": { "action": "key", "keys": "alt+tab", "label": "Alt+Tab", "icon": "keyboard", "color": "#8EA6FF" },
+      "6": { "action": "key", "keys": "win+shift+s", "label": "Скриншот", "icon": "keyboard", "color": "#8EA6FF" },
+      "7": { "action": "macro", "macro": "notepad", "label": "Блокнот", "icon": "macro", "color": "#8EA6FF" }
+    }
+  },
+  "preset_meta": {
+    "default": { "title": "Основной", "color": "#8EA6FF" }
+  },
+  "macros": {
+    "notepad": {
+      "title": "Открыть Блокнот",
+      "steps": [{"type": "keys", "keys": "win+r"}, {"type": "delay", "ms": 400}, {"type": "text", "text": "notepad"}, {"type": "keys", "keys": "enter"}]
+    }
+  }
+}

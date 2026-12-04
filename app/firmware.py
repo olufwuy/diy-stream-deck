@@ -4,16 +4,22 @@
 arduino-cli из PATH или из Arduino IDE 2 (ядро тогда должно быть установлено в самой IDE).
 Сборка идёт, пока кнопки ещё работают; порт освобождается только на время загрузки.
 Плата в режиме BOOTSEL (без COM-порта) тоже прошивается.
+Нет arduino-cli, но есть готовый firmware/streamdeck.uf2 — копируем его на диск RPI-RP2.
+Пересобрать .uf2 после правок скетча: py app/firmware.py --build-uf2
 """
 
+import ctypes
 import logging
 import os
 import shutil
 import subprocess
 import tempfile
 import threading
+import time
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Optional
+
+import serial
 
 from device import DeviceReader
 
@@ -25,6 +31,9 @@ BUILD_DIR = Path(tempfile.gettempdir()) / "streamdeck-firmware"   # остаёт
 # Свои инструменты прошивки (ставит setup.ps1, тот же путь там), вне папки проекта — тулчейн большой.
 TOOLS_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "DIYStreamDeck" / "arduino"
 BOOTSEL_PORT = "UF2_Board"      # так arduino-pico называет плату в режиме BOOTSEL
+UF2_FILE = SKETCH.parent / "streamdeck.uf2"      # готовая прошивка на случай, когда arduino-cli нет
+UF2_LABEL = "RPI-RP2"
+DRIVE_WAIT = 30                 # сколько ждём появления диска после сброса / зажатия BOOTSEL, с
 COMPILE_TIMEOUT = 600           # первая сборка бывает долгой
 UPLOAD_TIMEOUT = 120
 ERROR_LINES = 6
@@ -64,9 +73,158 @@ def _run(command: list, timeout: int) -> None:
         raise FlashError("\n".join(lines[-ERROR_LINES:]) or f"arduino-cli: код {result.returncode}")
 
 
+DRIVE_REMOVABLE = 2
+SEM_FAILCRITICALERRORS, SEM_NOOPENFILEERRORBOX = 0x1, 0x8000
+BOOTLOADER_MARKS = ("RP2040", "RPI-RP2")        # что должно быть в INFO_UF2.TXT нашей платы
+PORT_WAIT = 15                  # сколько ждём COM-порт платы после записи, с
+VANISH_POLLS = 6                # после ошибки копирования опрашиваем диск столько раз по 0,5 с
+
+
+def list_volumes() -> list[tuple[str, str]]:
+    """Съёмные тома Windows: [(корень, метка)]. Без окон «вставьте диск» для пустых дисководов."""
+    kernel32 = ctypes.windll.kernel32
+    kernel32.GetLogicalDrives.restype = ctypes.c_uint32
+    kernel32.GetDriveTypeW.argtypes = [ctypes.c_wchar_p]
+    kernel32.GetDriveTypeW.restype = ctypes.c_uint
+    kernel32.GetVolumeInformationW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32,
+                                               ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                               ctypes.c_wchar_p, ctypes.c_uint32]
+    kernel32.GetVolumeInformationW.restype = ctypes.c_int
+    kernel32.SetErrorMode.argtypes = [ctypes.c_uint]
+    kernel32.SetErrorMode.restype = ctypes.c_uint
+    volumes = []
+    old_mode = kernel32.SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX)
+    try:
+        mask = kernel32.GetLogicalDrives()
+        for index in range(26):
+            if not mask >> index & 1:
+                continue
+            root = f"{chr(65 + index)}:\\"
+            if kernel32.GetDriveTypeW(root) != DRIVE_REMOVABLE:
+                continue
+            label = ctypes.create_unicode_buffer(261)
+            if kernel32.GetVolumeInformationW(root, label, 261, None, None, None, None, 0):
+                volumes.append((root, label.value))
+    finally:
+        kernel32.SetErrorMode(old_mode)
+    return volumes
+
+
+def _is_pico_info(root: str) -> bool:
+    try:
+        text = (Path(root) / "INFO_UF2.TXT").read_text(encoding="utf-8", errors="replace").upper()
+    except OSError:
+        return False
+    return any(mark in text for mark in BOOTLOADER_MARKS)
+
+
+def find_uf2_drive(volumes: Optional[list[tuple[str, str]]] = None) -> Optional[Path]:
+    """Диск платы в BOOTSEL: метка RPI-RP2 или INFO_UF2.TXT с упоминанием RP2040 / RPI-RP2."""
+    for root, label in list_volumes() if volumes is None else volumes:
+        if label.upper() == UF2_LABEL or _is_pico_info(root):
+            return Path(root)
+    return None
+
+
+def _wait_drive(seconds: float) -> Optional[Path]:
+    end = time.monotonic() + seconds
+    while True:
+        drive = find_uf2_drive()
+        if drive or time.monotonic() >= end:
+            return drive
+        time.sleep(0.5)
+
+
+def _reset_to_bootsel(port: str) -> None:
+    """Открытие порта на 1200 бод — arduino-pico перезагружает плату в BOOTSEL."""
+    try:
+        ser = serial.Serial(port, 1200)
+        time.sleep(0.3)             # драйверу нужно заметить скорость до закрытия порта
+        ser.close()
+    except (serial.SerialException, OSError) as exc:
+        log.warning("Сброс через %s не удался: %s", port, exc)
+
+
+def _drive_vanished() -> bool:
+    """Диск после записи исчезает (плата перезагрузилась). Опрашиваем недолго."""
+    for _ in range(VANISH_POLLS):
+        if find_uf2_drive() is None:
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _wait_port(device: DeviceReader, seconds: float) -> bool:
+    end = time.monotonic() + seconds
+    while True:
+        if device.target_port():
+            return True
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.5)
+
+
+def flash_uf2(device: DeviceReader, progress: Callable[[str], None]) -> None:
+    """Прошить готовым .uf2 без arduino-cli: скопировать файл на диск RPI-RP2."""
+    with device.suspended():
+        port = device.target_port()
+        drive = find_uf2_drive()
+        if not drive and port:
+            progress("Перезагружаю контроллер в режим загрузки…")
+            _reset_to_bootsel(port)
+        elif not drive:
+            progress("Зажмите BOOTSEL и подключите плату к USB, не отпуская кнопку…")
+        drive = drive or _wait_drive(DRIVE_WAIT)
+        if not drive:
+            raise FlashError("диск RPI-RP2 не появился. Зажмите BOOTSEL, подключите плату к USB, "
+                             "отпустите кнопку и нажмите «Прошить» снова")
+        progress("Копирую прошивку на диск контроллера — не отключайте его…")
+        log.info("Копирую %s на %s", UF2_FILE.name, drive)
+        try:
+            shutil.copyfile(UF2_FILE, drive / UF2_FILE.name)
+        except OSError as exc:
+            # записав файл, плата сразу перезагружается и диск исчезает — копирование может кончиться ошибкой
+            if not _drive_vanished():
+                raise FlashError(f"не удалось записать на диск {drive}: {exc}") from None
+            log.info("Диск исчез во время копирования — считаем записанным (%s)", exc)
+        progress("Жду, пока контроллер перезагрузится…")
+        if not _wait_port(device, PORT_WAIT):
+            raise FlashError("диск пропал, но плата не появилась как COM-порт — "
+                             "проверьте, что она переподключилась (при необходимости переткните USB)")
+
+
+def build_uf2() -> Path:
+    """Собрать скетч и положить результат в firmware/streamdeck.uf2 (нужен arduino-cli)."""
+    cli = find_cli()
+    out = Path(tempfile.mkdtemp(prefix="streamdeck-uf2-"))
+    try:
+        _run([*cli, "compile", "--fqbn", FQBN, "--output-dir", out, SKETCH], COMPILE_TIMEOUT)
+        built = next(out.glob("*.uf2"), None)
+        if not built:
+            raise FlashError("сборка не создала .uf2")
+        shutil.copyfile(built, UF2_FILE)
+    finally:
+        shutil.rmtree(out, ignore_errors=True)
+    return UF2_FILE
+
+
 def flash(device: DeviceReader, progress: Callable[[str], None]) -> None:
     """Собрать и загрузить прошивку. FlashError — что пошло не так."""
-    cli = find_cli()
+    try:
+        cli = find_cli()
+    except FlashError:
+        if not UF2_FILE.is_file():
+            raise
+        log.info("arduino-cli нет — прошиваю готовым %s", UF2_FILE.name)
+        flash_uf2(device, progress)
+        return
+    if not (SKETCH / "streamdeck.ino").is_file():
+        # скетча нет (папку переименовали/убрали): с .uf2 шьём им, без него — понятная ошибка вместо текста arduino-cli
+        if not UF2_FILE.is_file():
+            raise FlashError("нет ни исходника прошивки (firmware/streamdeck), ни готового firmware/streamdeck.uf2")
+        log.info("скетча нет — прошиваю готовым %s", UF2_FILE.name)
+        flash_uf2(device, progress)
+        return
     progress("Собираю прошивку… первый раз это может занять несколько минут")
     _run([*cli, "compile", "--fqbn", FQBN, "--build-path", BUILD_DIR, SKETCH], COMPILE_TIMEOUT)
     progress("Загружаю в контроллер — не отключайте его…")
@@ -100,3 +258,16 @@ def start(device: DeviceReader, progress: Callable[[str], None], done: Callable[
             done(True, "Прошивка загружена, контроллер переподключится сам")
 
     threading.Thread(target=job, name="Firmware", daemon=True).start()
+
+
+if __name__ == "__main__":
+    import sys
+
+    if "--build-uf2" in sys.argv:
+        try:
+            result = build_uf2()
+        except FlashError as exc:
+            sys.exit(f"Ошибка: {exc}")
+        print(f"Готово: {result} ({result.stat().st_size} байт)")
+    else:
+        print("py app/firmware.py --build-uf2 — пересобрать firmware/streamdeck.uf2")
