@@ -6,9 +6,10 @@ import time
 from typing import Callable, Optional
 
 import keys
+import launcher
 from audio import AudioController
-from config import (AudioAction, ConfigStore, KeyAction, MacroAction, MacroStep, MediaAction, ObsAction,
-                    PresetAction, TextAction)
+from config import (AudioAction, ConfigStore, KeyAction, LaunchAction, MacroAction, MacroStep, MediaAction,
+                    ObsAction, OpenAction, PresetAction, TextAction)
 from media import MediaController
 from obs import ObsController
 
@@ -67,6 +68,7 @@ class ActionRunner:
     preset: переключить пресет на нажатие (сама смена — через switch_preset, его даёт main.py).
     audio: мьют микрофона, громкость / мьют программы на нажатие (AudioController).
     obs: команда OBS на нажатие; старт / стоп стрима — вторым нажатием (если включено подтверждение).
+    launch / open: запуск файла / открытие ссылки, папки (launcher.py, отдельный поток).
     text / macro: напечатать текст / выполнить шаги макроса — в отдельном потоке (MacroWorker).
     """
 
@@ -119,6 +121,12 @@ class ActionRunner:
         elif isinstance(action, TextAction):
             log.info("Кнопка %d: текст (%d симв.)", button, len(action.text))
             self.macros.run(f"Кнопка {button}: текст", (MacroStep("text", text=action.text),))
+        elif isinstance(action, LaunchAction):
+            log.info("Кнопка %d: запуск %s", button, action.path)
+            launcher.run_async("launch", action.path, action.args, self._notify)
+        elif isinstance(action, OpenAction):
+            log.info("Кнопка %d: открыть %s", button, action.target)
+            launcher.run_async("open", action.target, notify=self._notify)
         elif isinstance(action, MacroAction):
             log.info("Кнопка %d: макрос %r", button, action.macro)
             self.macros.run(f"Кнопка {button}: макрос {action.macro!r}", action.steps)

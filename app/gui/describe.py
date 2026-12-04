@@ -4,6 +4,7 @@
 (icon, color, mode). Сам JSON уже проверен parse_config, так что обязательные поля на месте.
 """
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -17,6 +18,7 @@ ICON_TITLES = {
     "gamepad": "Игра", "coffee": "Отошёл", "play_pause": "Пауза / плей", "next": "Следующий",
     "prev": "Предыдущий", "volume": "Громкость", "volume_off": "Звук выкл.", "keyboard": "Клавиатура",
     "refresh": "Обновить", "layers": "Пресеты", "text": "Текст", "macro": "Макрос",
+    "launch": "Запуск программы", "link": "Ссылка",
 }
 
 MEDIA_COMMAND_TITLES = {
@@ -113,6 +115,9 @@ class ButtonView:
     text: str = ""                      # для "text"
     macro: str = ""                     # для "macro": id макроса
     step: int = 0                       # для "audio": шаг громкости, %
+    path: str = ""                      # для "launch": программа или файл
+    args: str = ""                      # для "launch": аргументы
+    target: str = ""                    # для "open": ссылка, папка или файл
 
     @property
     def title(self) -> str:
@@ -133,7 +138,7 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio", "obs") else ""
+    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio", "obs", "launch", "open") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -184,6 +189,18 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.macro = str(raw.get("macro", ""))
         title = macro_title(data, view.macro) if data else view.macro
         view.category, view.action, view.icon = "Макросы", f"Макрос «{title}»", "macro"
+    elif kind == "launch":
+        view.path, view.args = str(raw.get("path", "")), str(raw.get("args", ""))
+        view.category, view.icon = "Система", "launch"
+        name = _file_name(view.path)
+        view.action = f"Запуск: {name}" if name else "Запустить программу"
+        view.params = [("Программа", view.path)] + ([("Аргументы", view.args)] if view.args.strip() else [])
+    elif kind == "open":
+        view.target = str(raw.get("target", ""))
+        view.category, view.icon = "Система", "link"
+        short = _short_target(view.target)
+        view.action = f"Открыть: {short}" if short else "Открыть ссылку или папку"
+        view.params = [("Адрес", view.target)]
     elif kind == "preset":
         target = str(raw.get("preset", ""))
         view.preset_target = target
@@ -202,6 +219,23 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
     if isinstance(icon, str) and icon in TILE_ICONS:
         view.icon = view.icon_set = icon
     return view
+
+
+def _file_name(path: str) -> str:
+    """Имя файла или папки из пути: obs64.exe из C:/OBS/obs64.exe."""
+    return path.strip().strip('"').replace("/", "\\").rstrip("\\").rsplit("\\", 1)[-1]
+
+
+def _short_target(target: str) -> str:
+    """Ссылка -> домен без www ("https://www.youtube.com/watch" -> "youtube.com"), папка или файл -> имя."""
+    text = target.strip().strip('"')
+    match = re.match(r"^[a-z][a-z0-9+.-]*://([^/?#]*)", text, re.I)
+    if match:
+        host = match.group(1).rsplit("@", 1)[-1]
+        return host[4:] if host.lower().startswith("www.") else host
+    if re.match(r"^[a-z][a-z0-9+.-]+:", text, re.I):      # mailto:, steam: — как есть
+        return text
+    return _file_name(text)
 
 
 def macro_title(data: Optional[dict], macro_id: str) -> str:

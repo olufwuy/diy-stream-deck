@@ -12,12 +12,13 @@
 
 import copy
 import logging
+import os
 import re
 from typing import Callable, Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMenu, QMessageBox,
+from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMenu, QMessageBox,
                                QPlainTextEdit,
                                QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -63,6 +64,11 @@ OBS_FIELDS = {
     "source_mute": ("Источник звука", "Имя источника в точности как в OBS — проще выбрать из списка."),
 }
 # Действия без настроек — только пояснение: (заголовок, текст)
+PROGRAM_FILTER = "Программы (*.exe *.lnk *.bat *.cmd);;Все файлы (*)"
+ALL_FILES_FILTER = "Все файлы (*)"
+PATH_EMPTY = "Укажите программу или файл"
+TARGET_EMPTY = "Укажите ссылку, папку или файл"
+ENV_NOTE = "Можно использовать %USERPROFILE%, %APPDATA% и другие переменные Windows."
 INFO_NOTES = {
     ("audio", "mic_mute"): ("Устройство ввода", "Микрофон Windows по умолчанию. О новом состоянии скажет "
                             "уведомление (если уведомления включены в «Настройках»)."),
@@ -176,6 +182,9 @@ class Inspector(QWidget):
     text_edited = Signal(str)            # «Текстовый макрос»: непустой текст
     macro_chosen = Signal(str)           # «Макрос»: какой
     open_macro_requested = Signal(str)   # «Открыть в «Макросах»»
+    path_edited = Signal(str)            # «Запустить программу»: непустой путь
+    args_edited = Signal(str)            # «Запустить программу»: аргументы (можно пустые)
+    target_edited = Signal(str)          # «Открыть ссылку или папку»: непустой адрес
 
     def __init__(self):
         super().__init__()
@@ -351,6 +360,56 @@ class Inspector(QWidget):
         self._step_box = self._boxed("Шаг за одно нажатие", step_row)
         mp.addWidget(self._step_box)
 
+        # параметры «запустить программу»
+        self._path_edit = QLineEdit()
+        self._path_edit.setPlaceholderText(r"C:\Program Files\OBS\obs64.exe")
+        self._path_edit.textEdited.connect(self._on_path_edited)
+        self._path_edit.editingFinished.connect(self.typing_finished.emit)
+        self._path_error = _label(name="FieldError", wrap=True)
+        self._path_browse = QPushButton("Обзор…")
+        self._path_browse.setObjectName("DialogButton")
+        self._path_browse.setCursor(Qt.PointingHandCursor)
+        self._path_browse.clicked.connect(self._browse_program)
+        path_row = QHBoxLayout()
+        path_row.setSpacing(8)
+        path_row.addWidget(self._path_edit, 1)
+        path_row.addWidget(self._path_browse)
+        self._args_edit = QLineEdit()
+        self._args_edit.setPlaceholderText("--minimized")
+        self._args_edit.textEdited.connect(self.args_edited.emit)
+        self._args_edit.editingFinished.connect(self.typing_finished.emit)
+        self._launch_panel = QWidget()
+        lp = QVBoxLayout(self._launch_panel)
+        lp.setContentsMargins(0, 0, 0, 0)
+        lp.setSpacing(18)
+        lp.addLayout(self._field("Программа или файл", path_row, self._path_error, _label(
+            ENV_NOTE, "Note", wrap=True)))
+        lp.addWidget(self._boxed("Аргументы (необязательно)", self._args_edit))
+
+        # параметры «открыть ссылку или папку»
+        self._target_edit = QLineEdit()
+        self._target_edit.setPlaceholderText(r"https://… или C:\папка")
+        self._target_edit.textEdited.connect(self._on_target_edited)
+        self._target_edit.editingFinished.connect(self.typing_finished.emit)
+        self._target_error = _label(name="FieldError", wrap=True)
+        self._folder_browse = QPushButton("Папка…")
+        self._file_browse = QPushButton("Файл…")
+        for button, slot in ((self._folder_browse, self._browse_folder), (self._file_browse, self._browse_file)):
+            button.setObjectName("DialogButton")
+            button.setCursor(Qt.PointingHandCursor)
+            button.clicked.connect(slot)
+        browse_row = QHBoxLayout()
+        browse_row.setSpacing(8)
+        browse_row.addWidget(self._folder_browse)
+        browse_row.addWidget(self._file_browse)
+        browse_row.addStretch()
+        self._open_panel = QWidget()
+        op = QVBoxLayout(self._open_panel)
+        op.setContentsMargins(0, 0, 0, 0)
+        op.setSpacing(8)
+        op.addLayout(self._field("Ссылка, папка или файл", self._target_edit, self._target_error, browse_row,
+                                 _label(ENV_NOTE, "Note", wrap=True)))
+
         # действия без настроек — только пояснение (INFO_NOTES)
         self._info_note = _label(name="Note", wrap=True)
         self._info_panel = self._boxed("", self._info_note)
@@ -414,6 +473,8 @@ class Inspector(QWidget):
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
         layout.addWidget(self._info_panel)
+        layout.addWidget(self._launch_panel)
+        layout.addWidget(self._open_panel)
         layout.addWidget(self._preset_panel)
         layout.addWidget(self._text_panel)
         layout.addWidget(self._macro_panel)
@@ -495,6 +556,19 @@ class Inspector(QWidget):
             self._info_title.setText(info[0])
             self._info_note.setText(info[1])
             self._info_note.setMinimumHeight(self._info_note.heightForWidth(INSPECTOR_WIDTH - 50))
+
+        self._launch_panel.setVisible(view.kind == "launch")
+        if view.kind == "launch":
+            if changed_button or not self._path_edit.property("invalid"):
+                if self._path_edit.text().strip() != view.path:    # пробел на краю не трогаем: прыгнет курсор
+                    self._path_edit.setText(view.path)
+                self._show_path_error(None if view.path.strip() else PATH_EMPTY)
+            _set_text(self._args_edit, view.args)
+        self._open_panel.setVisible(view.kind == "open")
+        if view.kind == "open" and (changed_button or not self._target_edit.property("invalid")):
+            if self._target_edit.text().strip() != view.target:
+                self._target_edit.setText(view.target)
+            self._show_target_error(None if view.target.strip() else TARGET_EMPTY)
 
         self._text_panel.setVisible(view.kind == "text")
         # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
@@ -601,13 +675,15 @@ class Inspector(QWidget):
             self._recorder.cancel()
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
                        self._command_combo, self._step_spin, self._clear_button, self._record, self._media_key_combo,
-                       self._preset_combo, self._text_edit, self._macro_combo,
+                       self._preset_combo, self._text_edit, self._macro_combo, self._path_edit, self._args_edit,
+                       self._path_browse, self._target_edit, self._folder_browse, self._file_browse,
                        self._sessions_button, *self._swatches):
             widget.setEnabled(editable)
 
     def focus_main_field(self) -> None:
         """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
         edit = self._keys_edit if self._view.kind == "key" else self._app_edit if _has_app(self._view) else None
+        edit = {"launch": self._path_edit, "open": self._target_edit}.get(self._view.kind, edit)
         if self._view.kind == "text":
             edit = self._text_edit
         if edit:
@@ -656,6 +732,53 @@ class Inspector(QWidget):
             return
         self._show_app_error(None)
         self.app_edited.emit(text)
+
+    def _show_path_error(self, error: Optional[str]) -> None:
+        _set_invalid(self._path_edit, error is not None)
+        self._path_error.setText(error or "")
+        self._path_error.setVisible(error is not None)
+
+    def _show_target_error(self, error: Optional[str]) -> None:
+        _set_invalid(self._target_edit, error is not None)
+        self._target_error.setText(error or "")
+        self._target_error.setVisible(error is not None)
+
+    def _on_path_edited(self, text: str) -> None:
+        if not text.strip():
+            self._show_path_error(PATH_EMPTY)
+            return
+        self._show_path_error(None)
+        self.path_edited.emit(text.strip())
+
+    def _on_target_edited(self, text: str) -> None:
+        if not text.strip():
+            self._show_target_error(TARGET_EMPTY)
+            return
+        self._show_target_error(None)
+        self.target_edited.emit(text.strip())
+
+    def _browse_program(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Программа или файл", self._path_edit.text(), PROGRAM_FILTER)
+        if path:
+            path = os.path.normpath(path)
+            _set_text(self._path_edit, path)
+            self._on_path_edited(path)
+            self.typing_finished.emit()
+
+    def _browse_folder(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "Папка", self._target_edit.text())
+        self._pick_target(path)
+
+    def _browse_file(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Файл", self._target_edit.text(), ALL_FILES_FILTER)
+        self._pick_target(path)
+
+    def _pick_target(self, path: str) -> None:
+        if path:
+            path = os.path.normpath(path)
+            _set_text(self._target_edit, path)
+            self._on_target_edited(path)
+            self.typing_finished.emit()
 
     def _on_swatch(self, color: str) -> None:
         self.color_chosen.emit(None if color == self._view.color else color)
@@ -839,6 +962,10 @@ class ButtonsPage(QWidget):
         ins.preset_target_chosen.connect(lambda pid: self._edit(lambda b: b.__setitem__("preset", pid)))
         ins.text_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("text", text), typing=True))
         ins.macro_chosen.connect(lambda mid: self._edit(lambda b: b.__setitem__("macro", mid)))
+        ins.path_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("path", text), typing=True))
+        ins.args_edited.connect(lambda text: self._edit(lambda b: self._set_optional(b, "args", text if text.strip() else ""),
+                                                         typing=True))
+        ins.target_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("target", text), typing=True))
         ins.open_macro_requested.connect(self.open_macro_requested.emit)
         ins.change_requested.connect(self._open_picker)
         ins.sessions_requested.connect(self._ask_sessions)

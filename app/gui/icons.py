@@ -56,6 +56,9 @@ TILE_ICONS = {
     "text": _TILE.format('<path d="M5 7V5h14v2M12 5v14M9 19h6"/>'),
     "macro": _TILE.format('<path d="M4 6h11M4 11h11M4 16h6"/><path d="m15 14 5 3-5 3v-6Z"/>'),
     "layers": _TILE.format('<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>'),
+    "launch": _TILE.format('<rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9h18M10 12.5l4 2.5-4 2.5v-5Z"/>'),
+    "link": _TILE.format('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/>'
+                         '<path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
     "empty": _TILE.format('<path d="M12 7v10M7 12h10"/>'),
 }
 

@@ -14,7 +14,7 @@ import presets
 from gui.describe import ButtonView
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target", "path", "args")
 DEFAULT_TEXT = "Привет!"
 
 DEFAULT_KEY = "f13"
@@ -91,8 +91,8 @@ CATEGORIES = (
         ActionSpec("http", "HTTP-запрос", "Отправить запрос на адрес любого сервиса с API", stage="этап 8"),
     )),
     Category("sys", "Система", "Программы, ссылки и пресеты", (
-        ActionSpec("launch", "Запустить программу", "Путь к .exe и аргументы", stage="позже"),
-        ActionSpec("open_url", "Открыть ссылку или папку", stage="позже"),
+        ActionSpec("launch", "Запустить программу", "Путь к .exe, .lnk, .bat или любому файлу и аргументы"),
+        ActionSpec("open_url", "Открыть ссылку или папку", "Адрес сайта, папка или файл — откроется как по двойному клику"),
         ActionSpec("preset_switch", "Переключить на пресет", "Конкретный пресет"),
         ActionSpec("preset_next", "Следующий пресет", "По кругу, в порядке карточек в «Пресетах»"),
         ActionSpec("preset_prev", "Предыдущий пресет", "По кругу в обратную сторону"),
@@ -122,6 +122,8 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return "text_macro"
     if view.kind == "macro":
         return "macro"
+    if view.kind in ("launch", "open"):
+        return "launch" if view.kind == "launch" else "open_url"
     if view.kind == "preset":
         return {"next": "preset_next", "prev": "preset_prev"}.get(view.preset_target, "preset_switch")
     return None
@@ -181,6 +183,15 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
     if action_id == "text_macro":
         text = old.get("text") if old.get("action") == "text" else None
         return {"action": "text", "text": text or DEFAULT_TEXT, **rest}
+    if action_id == "launch":
+        same = old.get("action") == "launch"
+        result = {"action": "launch", "path": old.get("path", "") if same else ""}
+        if same and old.get("args"):
+            result["args"] = old["args"]
+        return {**result, **rest}
+    if action_id == "open_url":
+        same = old.get("action") == "open"
+        return {"action": "open", "target": old.get("target", "") if same else "", **rest}
     if action_id in ("preset_next", "preset_prev"):
         return {"action": "preset", "preset": action_id.removeprefix("preset_"), **rest}
     if action_id == "preset_switch":

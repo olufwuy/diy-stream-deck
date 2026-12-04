@@ -21,6 +21,9 @@
 "volume_up", "volume_down" для программы "app" (часть имени exe); "step" — шаг громкости в %, по умолчанию 5.
 {"action": "obs", "command": "stream" | "record" | "scene" | "source_mute", "target": "..."} — OBS;
 "target" — имя сцены (scene) или источника звука (source_mute). Адрес и пароль OBS — в settings.json.
+{"action": "launch", "path": "<exe/lnk/bat/любой файл>", "args": "<аргументы, необязательно>"} — запустить;
+{"action": "open", "target": "<URL с любой схемой, папка или файл>"} — открыть. В path / target раскрываются
+%ПЕРЕМЕННЫЕ%; пустое значение допустимо (кнопка просто не сработает); существование пути не проверяется (конфиг переносят между ПК).
 GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
@@ -109,7 +112,21 @@ class ObsAction:
     label: str = ""
 
 
-Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction, ObsAction]
+@dataclass(frozen=True)
+class LaunchAction:
+    path: str
+    args: str = ""
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class OpenAction:
+    target: str
+    label: str = ""
+
+
+Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction, ObsAction,
+               LaunchAction, OpenAction]
 
 
 @dataclass
@@ -221,7 +238,20 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
         if not isinstance(target, str) or not target.strip():
             raise ConfigError(f"{where}: не указана сцена или источник \"target\"")
         return ObsAction(command=command, target=target, label=label)   # имя в OBS — как есть
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio, obs)")
+    if kind == "launch":
+        path, args = raw.get("path"), raw.get("args", "")
+        if not isinstance(path, str):      # пустая строка допустима: поле заполнят позже
+            raise ConfigError(f"{where}: \"path\" должен быть строкой")
+        if not isinstance(args, str):
+            raise ConfigError(f"{where}: \"args\" должен быть строкой")
+        return LaunchAction(path=path.strip(), args=args, label=label)
+    if kind == "open":
+        target = raw.get("target")
+        if not isinstance(target, str):    # пустая строка допустима: поле заполнят позже
+            raise ConfigError(f"{where}: \"target\" должен быть строкой")
+        return OpenAction(target=target.strip(), label=label)
+    raise ConfigError(f"{where}: неизвестное действие {kind!r} "
+                      "(есть: key, media, preset, text, macro, audio, obs, launch, open)")
 
 
 def parse_config(data) -> Config:
