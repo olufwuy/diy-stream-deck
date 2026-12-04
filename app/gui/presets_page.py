@@ -199,6 +199,7 @@ class NewPresetCard(QPushButton):
         self.setObjectName("NewPresetCard")
         self.setCursor(Qt.PointingHandCursor)
         self.setMinimumSize(CARD_MIN_WIDTH, 140)
+        self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Expanding)
         icon = QLabel()
         icon.setPixmap(icons.render_svg(PLUS_SVG, 22, theme.TEXT_2))
         icon.setAlignment(Qt.AlignCenter)
