@@ -76,7 +76,7 @@ QWidget {{
 }}
 #Root {{ background: {BG}; }}
 
-/* боковое меню */
+/* sidebar */
 #Sidebar {{
     background: {BG_SIDEBAR};
     border-right: 1px solid {DIVIDER};
@@ -102,7 +102,7 @@ QWidget {{
 #StatusTitle {{ font-size: 13px; font-weight: 500; background: transparent; }}
 #StatusDetail {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 
-/* разделы */
+/* sections */
 #PageHeader {{ border-bottom: 1px solid {DIVIDER}; }}
 #PageTitle {{ font-size: 20px; font-weight: 600; }}
 #PlaceholderTitle {{ font-size: 15px; font-weight: 600; }}
@@ -114,7 +114,7 @@ QWidget {{
     padding: 2px 8px;
 }}
 
-/* раздел «Кнопки» */
+/* Buttons section */
 #Tabs {{
     background: {BG_SIDEBAR};
     border: 1px solid {DIVIDER}; border-radius: 10px;
@@ -132,7 +132,7 @@ QWidget {{
 #SectionCaption {{ font-size: 13px; color: {TEXT_3}; }}
 #Hint {{ font-size: 13px; color: {TEXT_3}; }}
 
-/* правая панель (инспектор) */
+/* right panel (inspector) */
 #Inspector {{ background: {BG_PANEL}; }}
 #InspectorScroll {{
     background: {BG_PANEL};
@@ -258,7 +258,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
     font-family: {MONO_CSS};
 }}
 
-/* окно выбора действия */
+/* action picker window */
 #PickerCard {{
     background: #15171A;
     border: 1px solid #2A2E34; border-radius: 16px;
@@ -330,7 +330,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #PrimaryButton:hover {{ background: {ACCENT_HOVER}; }}
 #PrimaryButton:disabled {{ background: {BORDER_FIELD}; color: {TEXT_3}; }}
 
-/* вкладки: «+» */
+/* tabs: plus */
 #TabPlus {{
     min-width: 30px; max-width: 30px; min-height: 30px; max-height: 30px;
     border: 0; border-radius: 7px; background: transparent;
@@ -338,7 +338,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #TabPlus:hover, #Tab:hover {{ background: {BG_CARD}; }}
 #Tab[active="true"]:hover {{ background: #1F2328; }}
 
-/* раздел «Пресеты» */
+/* Presets section */
 #PresetsScroll, #PresetsList {{ background: {BG}; border: 0; }}
 #PresetCard {{
     background: {BG_CARD};
@@ -385,7 +385,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 #WayName {{ font-size: 14px; font-weight: 500; background: transparent; }}
 #WayDesc {{ font-size: 12px; color: {TEXT_2}; background: transparent; }}
 
-/* окно пресета: «пустой / копия» */
+/* preset window: empty / copy */
 #SegmentLive {{
     min-height: 32px; max-height: 32px;
     border: 0; border-radius: 7px;
@@ -395,7 +395,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
 }}
 #SegmentLive:checked {{ background: {BG_SEGMENT}; color: {TEXT}; }}
 
-/* раздел «Устройство» */
+/* Device section */
 #DeviceCard {{
     background: {BG_CARD};
     border: 1px solid {BORDER}; border-radius: 14px;
@@ -421,7 +421,7 @@ QCheckBox::indicator {{
 }}
 QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url("{CHECK}"); }}
 
-/* раздел «Настройки» */
+/* Settings section */
 #SectionTitle {{ font-size: 13px; font-weight: 600; color: {TEXT_2}; margin-bottom: 4px; background: transparent; }}
 #SettingRow {{ border-bottom: 1px solid {DIVIDER}; background: transparent; }}
 #SettingName {{ font-size: 14px; background: transparent; }}
@@ -430,7 +430,7 @@ QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; im
 #PortCombo {{ font-family: {MONO_CSS}; font-size: 12px; min-height: 30px; }}
 #SettingPath {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 
-/* раздел «Макросы» */
+/* Macros section */
 #MacroList {{ background: {BG_PANEL}; }}
 #MacroListScroll {{ background: {BG_PANEL}; border: 0; border-right: 1px solid {DIVIDER}; }}
 #MacroItem {{
@@ -473,7 +473,7 @@ QSpinBox::up-button, QSpinBox::down-button {{ width: 0; border: 0; }}
 }}
 #DangerLink:hover {{ color: {ERROR}; }}
 
-/* окна подтверждения */
+/* confirmation windows */
 QMessageBox {{ background: {BG_CARD}; }}
 QMessageBox QLabel {{ color: {TEXT}; }}
 QMessageBox QPushButton {{
@@ -486,7 +486,7 @@ QMessageBox QPushButton {{
 QMessageBox QPushButton:hover {{ background: {BG_SELECTED}; }}
 QMessageBox QPushButton:default {{ border-color: {ACCENT}; }}
 
-/* меню (в т.ч. меню иконки в трее) */
+/* menus (including the tray menu) */
 QMenu {{
     background: {BG_CARD};
     border: 1px solid {BORDER};

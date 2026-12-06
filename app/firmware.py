@@ -22,6 +22,7 @@ from typing import Callable, Optional
 import serial
 
 from device import DeviceReader
+from i18n import tr
 
 log = logging.getLogger("firmware")
 
@@ -53,7 +54,7 @@ def find_cli() -> list[str]:
     roots = (os.environ.get("LOCALAPPDATA", "") + r"\Programs", os.environ.get("ProgramFiles", ""))
     found = shutil.which("arduino-cli") or next((str(Path(r) / tail) for r in roots if (Path(r) / tail).is_file()), None)
     if not found:
-        raise FlashError("нет инструментов прошивки — запустите setup.bat (или установите Arduino IDE 2)")
+        raise FlashError(tr("no flashing tools - run setup.bat (or install Arduino IDE 2)"))
     config = Path.home() / ".arduinoIDE" / "arduino-cli.yaml"
     return [found, "--config-file", str(config)] if config.is_file() else [found]
 
@@ -63,14 +64,14 @@ def _run(command: list, timeout: int) -> None:
         result = subprocess.run([str(part) for part in command], capture_output=True, timeout=timeout,
                                 encoding="utf-8", errors="replace", creationflags=subprocess.CREATE_NO_WINDOW)
     except subprocess.TimeoutExpired:
-        raise FlashError(f"arduino-cli не закончил за {timeout} с") from None
+        raise FlashError(tr("arduino-cli did not finish within {seconds} s", seconds=timeout)) from None
     except OSError as exc:
-        raise FlashError(f"не удалось запустить arduino-cli: {exc}") from None
+        raise FlashError(tr("could not start arduino-cli: {error}", error=exc)) from None
     if result.returncode:
         output = f"{result.stdout}\n{result.stderr}".strip()
         log.error("arduino-cli:\n%s", output)
         lines = [line for line in output.splitlines() if line.strip()]
-        raise FlashError("\n".join(lines[-ERROR_LINES:]) or f"arduino-cli: код {result.returncode}")
+        raise FlashError("\n".join(lines[-ERROR_LINES:]) or tr("arduino-cli: exit code {code}", code=result.returncode))
 
 
 DRIVE_REMOVABLE = 2
@@ -170,27 +171,27 @@ def flash_uf2(device: DeviceReader, progress: Callable[[str], None]) -> None:
         port = device.target_port()
         drive = find_uf2_drive()
         if not drive and port:
-            progress("Перезагружаю контроллер в режим загрузки…")
+            progress(tr("Restarting the controller in boot mode…"))
             _reset_to_bootsel(port)
         elif not drive:
-            progress("Зажмите BOOTSEL и подключите плату к USB, не отпуская кнопку…")
+            progress(tr("Hold BOOTSEL and connect the board to USB without releasing the button…"))
         drive = drive or _wait_drive(DRIVE_WAIT)
         if not drive:
-            raise FlashError("диск RPI-RP2 не появился. Зажмите BOOTSEL, подключите плату к USB, "
-                             "отпустите кнопку и нажмите «Прошить» снова")
-        progress("Копирую прошивку на диск контроллера — не отключайте его…")
+            raise FlashError(tr("The RPI-RP2 drive did not appear. Hold BOOTSEL, connect the board to USB, "
+                                "release the button and click Flash again"))
+        progress(tr("Copying the firmware to the controller drive - do not unplug it…"))
         log.info("Копирую %s на %s", UF2_FILE.name, drive)
         try:
             shutil.copyfile(UF2_FILE, drive / UF2_FILE.name)
         except OSError as exc:
             # записав файл, плата сразу перезагружается и диск исчезает — копирование может кончиться ошибкой
             if not _drive_vanished():
-                raise FlashError(f"не удалось записать на диск {drive}: {exc}") from None
+                raise FlashError(tr("could not write to drive {drive}: {error}", drive=drive, error=exc)) from None
             log.info("Диск исчез во время копирования — считаем записанным (%s)", exc)
-        progress("Жду, пока контроллер перезагрузится…")
+        progress(tr("Waiting for the controller to restart…"))
         if not _wait_port(device, PORT_WAIT):
-            raise FlashError("диск пропал, но плата не появилась как COM-порт — "
-                             "проверьте, что она переподключилась (при необходимости переткните USB)")
+            raise FlashError(tr("The drive disappeared, but the board did not show up as a COM port - "
+                                "check that it reconnected (replug the USB cable if needed)"))
 
 
 def build_uf2() -> Path:
@@ -201,7 +202,7 @@ def build_uf2() -> Path:
         _run([*cli, "compile", "--fqbn", FQBN, "--output-dir", out, SKETCH], COMPILE_TIMEOUT)
         built = next(out.glob("*.uf2"), None)
         if not built:
-            raise FlashError("сборка не создала .uf2")
+            raise FlashError(tr("the build did not produce a .uf2 file"))
         shutil.copyfile(built, UF2_FILE)
     finally:
         shutil.rmtree(out, ignore_errors=True)
@@ -221,13 +222,13 @@ def flash(device: DeviceReader, progress: Callable[[str], None]) -> None:
     if not (SKETCH / "streamdeck.ino").is_file():
         # скетча нет (папку переименовали/убрали): с .uf2 шьём им, без него — понятная ошибка вместо текста arduino-cli
         if not UF2_FILE.is_file():
-            raise FlashError("нет ни исходника прошивки (firmware/streamdeck), ни готового firmware/streamdeck.uf2")
+            raise FlashError(tr("neither the firmware source (firmware/streamdeck) nor the prebuilt firmware/streamdeck.uf2 was found"))
         log.info("скетча нет — прошиваю готовым %s", UF2_FILE.name)
         flash_uf2(device, progress)
         return
-    progress("Собираю прошивку… первый раз это может занять несколько минут")
+    progress(tr("Building the firmware… the first time may take a few minutes"))
     _run([*cli, "compile", "--fqbn", FQBN, "--build-path", BUILD_DIR, SKETCH], COMPILE_TIMEOUT)
-    progress("Загружаю в контроллер — не отключайте его…")
+    progress(tr("Uploading to the controller - do not unplug it…"))
     with device.suspended():
         port = device.target_port() or BOOTSEL_PORT
         log.info("Прошиваю %s", port)
@@ -255,7 +256,7 @@ def start(device: DeviceReader, progress: Callable[[str], None], done: Callable[
             done(False, f"{type(exc).__name__}: {exc}")
         else:
             log.info("Прошивка загружена")
-            done(True, "Прошивка загружена, контроллер переподключится сам")
+            done(True, tr("Firmware uploaded, the controller will reconnect on its own"))
 
     threading.Thread(target=job, name="Firmware", daemon=True).start()
 

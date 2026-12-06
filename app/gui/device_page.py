@@ -20,6 +20,7 @@ from serial.tools import list_ports
 from config import BUTTON_COUNT
 from gui import theme
 from gui.widgets import ComboBox
+from i18n import tr
 
 LOG_LINES = 300
 USED_PINS = "GP2–GP9"
@@ -44,7 +45,7 @@ def port_info(port: str) -> tuple[str, str]:
     """(плата, подробности VID:PID) для COM-порта; пусто, если порт не найден."""
     for info in list_ports.comports():
         if info.device == port:
-            board = BOARD_NAMES.get(info.vid or 0, info.description or "USB-устройство")
+            board = BOARD_NAMES.get(info.vid or 0, info.description or tr("USB device"))
             ids = f"VID {info.vid:04X} · PID {info.pid:04X}" if info.vid is not None else ""
             return board, ids
     return "", ""
@@ -120,7 +121,7 @@ class PortCombo(ComboBox):
     def fill(self, chosen: str) -> None:
         self.blockSignals(True)
         self.clear()
-        self.addItem("Авто — Pico по USB", "")
+        self.addItem(tr("Auto: Pico over USB"), "")
         devices = []
         for info in sorted(list_ports.comports(), key=lambda i: i.device):
             if info.vid in BOARD_NAMES:
@@ -131,7 +132,7 @@ class PortCombo(ComboBox):
             self.setItemData(self.count() - 1, BOARD_NAMES.get(info.vid or 0, info.description), Qt.ToolTipRole)
             devices.append(info.device)
         if chosen and chosen not in devices:          # выбранный порт сейчас не подключён
-            self.addItem(f"{chosen} · не найден", chosen)
+            self.addItem(tr("{port} · not found", port=chosen), chosen)
         self.setCurrentIndex(max(0, self.findData(chosen)))
         self.blockSignals(False)
 
@@ -200,14 +201,14 @@ class DevicePage(QWidget):
         header.setObjectName("PageHeader")
         header.setAttribute(Qt.WA_StyledBackground)
         header.setFixedHeight(77)
-        reconnect = QPushButton("Переподключить")
+        reconnect = QPushButton(tr("Reconnect"))
         reconnect.setObjectName("DialogButton")
         reconnect.setCursor(Qt.PointingHandCursor)
-        reconnect.setToolTip("Закрыть порт и подключиться к Pico заново")
+        reconnect.setToolTip(tr("Close the port and connect to the Pico again"))
         reconnect.clicked.connect(self._on_reconnect)
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
-        head.addWidget(_label("Устройство", "PageTitle"))
+        head.addWidget(_label(tr("Device"), "PageTitle"))
         head.addStretch()
         head.addWidget(reconnect)
 
@@ -221,15 +222,15 @@ class DevicePage(QWidget):
         self._status_text = _label(name="CardAside")
         st.addWidget(self._status_dot)
         st.addWidget(self._status_text)
-        connection = Card("Подключение", self._status)
+        connection = Card(tr("Connection"), self._status)
         self._info = InfoRows()
-        self._info.add("board", "Плата")
+        self._info.add("board", tr("Board"))
         self._port_combo = PortCombo()
         self._port_combo.fill(chosen_port)
         self._port_combo.activated.connect(self._on_port_chosen)
-        self._info.add_widget("COM-порт", self._port_combo)
-        self._info.add("interfaces", "Интерфейсы", "COM — события кнопок")
-        self._info.add("reconnect", "Переподключение", "автоматически, каждые 2 с")
+        self._info.add_widget(tr("COM port"), self._port_combo)
+        self._info.add("interfaces", tr("Interfaces"), tr("COM: button events"))
+        self._info.add("reconnect", tr("Reconnection"), tr("automatic, every 2 s"))
         connection.body.addWidget(self._info)
         self._hint = _label(name="Note", wrap=True)
         connection.body.addWidget(self._hint)
@@ -238,8 +239,8 @@ class DevicePage(QWidget):
         self._test_state = _label(name="CardAside")
         self._test_state.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         # текст меняется — место сразу под длинный вариант, иначе обрезается
-        self._test_state.setMinimumWidth(self._test_state.fontMetrics().horizontalAdvance("Действия не выполняются") + 24)
-        test = Card("Тест кнопок", self._test_state)
+        self._test_state.setMinimumWidth(self._test_state.fontMetrics().horizontalAdvance(tr("Actions are paused")) + 24)
+        test = Card(tr("Button test"), self._test_state)
         self._grid = TestGrid()
         grid_row = QHBoxLayout()
         grid_row.addWidget(self._grid)
@@ -249,13 +250,13 @@ class DevicePage(QWidget):
         self._log_view.setObjectName("EventLog")
         self._log_view.setReadOnly(True)
         self._log_view.setMinimumHeight(150)
-        self._log_view.setPlaceholderText("Нажмите кнопку на устройстве — событие появится здесь")
+        self._log_view.setPlaceholderText(tr("Press a button on the device, the event will appear here"))
         test.body.addWidget(self._log_view)
-        self._no_actions = QCheckBox("Не выполнять действия, пока открыт этот раздел")
+        self._no_actions = QCheckBox(tr("Don't run actions while this section is open"))
         self._no_actions.setChecked(True)
-        self._no_actions.setToolTip("Свернули окно или ушли в другой раздел — кнопки снова работают как обычно")
+        self._no_actions.setToolTip(tr("If you minimize the window or switch sections, the buttons work as usual again"))
         self._no_actions.toggled.connect(self._update_suppress)
-        clear = QPushButton("Очистить журнал")
+        clear = QPushButton(tr("Clear log"))
         clear.setObjectName("LinkButton")
         clear.setCursor(Qt.PointingHandCursor)
         clear.clicked.connect(self._clear_log)
@@ -266,20 +267,21 @@ class DevicePage(QWidget):
         test.body.addLayout(bottom)
 
         # --- подсветка / память / прошивка: пока сведения ---
-        light = Card("Подсветка", _label("позже", "PickerSoon"))
-        light.body.addWidget(_label("На макете v0 светодиодов нет. В финальной версии — адресные WS2812B под "
-                                    "кнопками: яркость, гасить во сне, мигать при смене пресета.", "Note", wrap=True))
+        light = Card(tr("Backlight"), _label(tr("later"), "PickerSoon"))
+        light.body.addWidget(_label(tr("The v0 prototype has no LEDs. The final version will have addressable WS2812B "
+                                       "LEDs under the buttons: brightness, off when asleep, blink on preset change."),
+                                    "Note", wrap=True))
 
-        memory = Card("Память устройства", _label("позже", "PickerSoon"))
+        memory = Card(tr("Device memory"), _label(tr("later"), "PickerSoon"))
         mem_info = InfoRows()
-        mem_info.add("mode", "Работают без программы", "нет — нужна HID-прошивка (режим KEY)", muted=True)
-        mem_info.add("used", "Кнопки", USED_PINS, mono=True)
-        mem_info.add("free", "Свободные пины (энкодеры)", FREE_PINS, mono=True)
+        mem_info.add("mode", tr("Work without the app"), tr("no, needs HID firmware (KEY mode)"), muted=True)
+        mem_info.add("used", tr("Buttons"), USED_PINS, mono=True)
+        mem_info.add("free", tr("Free pins (encoders)"), FREE_PINS, mono=True)
         memory.body.addWidget(mem_info)
 
-        firmware = Card("Прошивка")
-        firmware.body.addWidget(_label("Версию прошивка пока не сообщает. Загрузить её из программы — "
-                                       "«Настройки» → «Прошить контроллер».", "Note", wrap=True))
+        firmware = Card(tr("Firmware"))
+        firmware.body.addWidget(_label(tr("The firmware does not report its version yet. To upload it from the app, "
+                                          "use Settings → Flash."), "Note", wrap=True))
 
         # --- раскладка: две колонки карточек ---
         left = QVBoxLayout()
@@ -328,9 +330,9 @@ class DevicePage(QWidget):
     def set_port(self, port: Optional[str]) -> None:
         if port != self._port:
             if port:
-                self._add_log(f"подключено · {port}")
+                self._add_log(tr("connected · {port}", port=port))
             elif self._port:
-                self._add_log("связь потеряна")
+                self._add_log(tr("connection lost"))
                 self._grid.clear()
                 self._pressed_at.clear()
         self._port = port
@@ -340,11 +342,11 @@ class DevicePage(QWidget):
         self._grid.set_pressed(number, pressed)
         if pressed:
             self._pressed_at[number] = time.monotonic()
-            self._add_log(f"кнопка {number}  нажата")
+            self._add_log(tr("button {number}  pressed", number=number))
         else:
             started = self._pressed_at.pop(number, None)
-            held = f" · {int((time.monotonic() - started) * 1000)} мс" if started else ""
-            self._add_log(f"кнопка {number}  отпущена{held}")
+            held = (tr(" · {ms} ms", ms=int((time.monotonic() - started) * 1000)) if started else "")
+            self._add_log(tr("button {number}  released", number=number) + held)
 
     @property
     def suppressing(self) -> bool:
@@ -355,25 +357,26 @@ class DevicePage(QWidget):
     def _refresh_status(self) -> None:
         busy = self._get_busy_port() if self._port is None else None
         if self._port:
-            color, text = theme.OK, f"Подключено · {self._port}"
+            color, text = theme.OK, tr("Connected · {port}", port=self._port)
             board, ids = port_info(self._port)
             self._info.set("board", board or "Raspberry Pi Pico", ids)
             self._hint.setText("")
         elif busy:
-            color, text = theme.WARN, "Порт занят"
-            self._info.set("board", "найдена")
-            self._hint.setText(f"{busy} открыт другой программой — закройте монитор порта Arduino IDE или второй "
-                               "экземпляр программы. Подключусь сам, как только порт освободится.")
+            color, text = theme.WARN, tr("Port busy")
+            self._info.set("board", tr("found"))
+            self._hint.setText(tr("{port} is open in another program. Close the Arduino IDE serial monitor or a second "
+                                  "instance of the app. It will connect by itself once the port is free.", port=busy))
         elif self._chosen_port:
-            color, text = theme.TEXT_3, f"Жду {self._chosen_port}…"
-            self._info.set("board", "не найдена")
-            self._hint.setText(f"Выбран порт {self._chosen_port}, сейчас его нет. Подключите устройство или "
-                               "верните «Авто» — тогда Pico найдётся сама по USB.")
+            color, text = theme.TEXT_3, tr("Waiting for {port}…", port=self._chosen_port)
+            self._info.set("board", tr("not found"))
+            self._hint.setText(tr("Port {port} is selected but not present now. Connect the device or "
+                                  "switch back to Auto, then the Pico will be found by itself over USB.",
+                                  port=self._chosen_port))
         else:
-            color, text = theme.TEXT_3, "Ищу Pico…"
-            self._info.set("board", "не найдена")
-            self._hint.setText("Ищу плату по USB (VID 2E8A или 239A:CAFE) каждые 2 с. Проверьте кабель: "
-                               "он должен передавать данные, а не только питание.")
+            color, text = theme.TEXT_3, tr("Looking for Pico…")
+            self._info.set("board", tr("not found"))
+            self._hint.setText(tr("Looking for the board over USB (VID 2E8A or 239A:CAFE) every 2 s. Check the cable: "
+                                  "it must carry data, not just power."))
         self._hint.setVisible(bool(self._hint.text()))
         self._status_dot.setStyleSheet(f"background: {color}; border-radius: 3px;")
         self._status_text.setText(text)
@@ -391,12 +394,12 @@ class DevicePage(QWidget):
         if port == self._chosen_port:
             return
         self._chosen_port = port
-        self._add_log(f"порт: {port or 'авто'}")
+        self._add_log(tr("port: {port}", port=port or tr("auto")))
         self.port_chosen.emit(port)
         self._refresh_status()
 
     def _on_reconnect(self) -> None:
-        self._add_log("переподключаюсь…")
+        self._add_log(tr("reconnecting…"))
         self.reconnect_requested.emit()
 
     # --- «действия не выполняются» только пока раздел реально на экране ---
@@ -420,7 +423,7 @@ class DevicePage(QWidget):
     def _update_suppress(self) -> None:
         on_screen = self.isVisible() and not self.window().isMinimized()
         suppress = self._no_actions.isChecked() and on_screen
-        self._test_state.setText("Действия не выполняются" if suppress else "Действия выполняются")
+        self._test_state.setText(tr("Actions are paused") if suppress else tr("Actions are running"))
         if suppress != self._suppress:
             self._suppress = suppress
             self.suppress_changed.emit(suppress)

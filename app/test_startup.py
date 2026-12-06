@@ -9,7 +9,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import i18n  # noqa: E402
 import startup_check as sc  # noqa: E402
+
+i18n.set_language("ru")      # тексты сверяются по-русски
 
 real_can_import = sc._can_import
 

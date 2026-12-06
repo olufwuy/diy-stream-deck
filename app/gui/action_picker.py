@@ -11,8 +11,9 @@ from PySide6.QtGui import QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from gui import icons, theme
-from gui.action_catalog import CATEGORIES, SPECS, ActionSpec, category_of
+from gui.action_catalog import ActionSpec, categories, category_of, specs
 from gui.widgets import ModalOverlay
+from i18n import tr
 
 CARD_SIZE = QSize(820, 600)
 
@@ -47,7 +48,7 @@ class ActionCard(QFrame):
         self.setProperty("disabled", not spec.available)
         self.setCursor(Qt.PointingHandCursor if spec.available else Qt.ArrowCursor)
 
-        desc = spec.desc or "Без параметров"
+        desc = spec.desc or tr("No parameters")
         if category_name:   # в результатах поиска — откуда действие
             desc = f"{category_name} · {desc}"
         text = QVBoxLayout()
@@ -64,7 +65,7 @@ class ActionCard(QFrame):
         if spec.key:
             row.addWidget(_label("KEY", "KeyBadge"), 0, Qt.AlignVCenter)
         if not spec.available:
-            self.setToolTip(f"Появится: {spec.stage}")
+            self.setToolTip(tr("Coming: {stage}", stage=spec.stage))
 
     def set_selected(self, selected: bool) -> None:
         self.setProperty("selected", selected)
@@ -84,20 +85,22 @@ class ActionPicker(ModalOverlay):
 
     def __init__(self, parent: QWidget, subtitle: str, current: Optional[str]):
         super().__init__(parent, CARD_SIZE)
-        self.chosen: Optional[str] = current if current in SPECS else None
-        self._category = category_of(self.chosen).id if self.chosen else CATEGORIES[0].id
+        self._categories = categories()
+        self._specs = specs()
+        self.chosen: Optional[str] = current if current in self._specs else None
+        self._category = category_of(self.chosen).id if self.chosen else self._categories[0].id
         self._cards: list[ActionCard] = []
 
         card = self.card
 
-        title = _label("Выбор действия", "PickerTitle")
+        title = _label(tr("Choose action"), "PickerTitle")
         sub = _label(subtitle, "Caption")
         close = QPushButton()
         close.setObjectName("PickerClose")
         close.setIcon(icons.icon_from_svg(CLOSE_SVG, 18))
         close.setIconSize(QSize(18, 18))
         close.setCursor(Qt.PointingHandCursor)
-        close.setToolTip("Закрыть (Esc)")
+        close.setToolTip(tr("Close (Esc)"))
         close.clicked.connect(self.reject)
         head_text = QVBoxLayout()
         head_text.setSpacing(2)
@@ -112,7 +115,7 @@ class ActionPicker(ModalOverlay):
 
         self._search = QLineEdit()
         self._search.setObjectName("PickerSearch")
-        self._search.setPlaceholderText("Поиск: Spotify, Alt+Tab, медиаклавиша…")
+        self._search.setPlaceholderText(tr("Search: Spotify, Alt+Tab, media key..."))
         self._search.addAction(icons.icon_from_svg(SEARCH_SVG, 16, theme.TEXT_3), QLineEdit.LeadingPosition)
         self._search.textChanged.connect(self._render_actions)
         search_box = QWidget()
@@ -130,7 +133,7 @@ class ActionPicker(ModalOverlay):
         cats_layout.setSpacing(2)
         self._cat_buttons: dict[str, QPushButton] = {}
         self._cat_names: dict[str, QLabel] = {}
-        for cat in CATEGORIES:
+        for cat in self._categories:
             button = QPushButton()
             button.setObjectName("PickerCat")
             button.setCheckable(True)
@@ -182,13 +185,13 @@ class ActionPicker(ModalOverlay):
         legend = QHBoxLayout()
         legend.setSpacing(6)
         legend.addWidget(_label("KEY", "KeyBadge"), 0, Qt.AlignVCenter)
-        legend.addWidget(_label("будет записываться в устройство и работать без программы", "Caption"), 0,
+        legend.addWidget(_label(tr("is written to the device and works without the program"), "Caption"), 0,
                          Qt.AlignVCenter)
-        cancel = QPushButton("Отмена")
+        cancel = QPushButton(tr("Cancel"))
         cancel.setObjectName("DialogButton")
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.clicked.connect(self.reject)
-        self._ok = QPushButton("Выбрать")
+        self._ok = QPushButton(tr("Select"))
         self._ok.setObjectName("PrimaryButton")
         self._ok.setCursor(Qt.PointingHandCursor)
         self._ok.clicked.connect(self._accept_current)
@@ -238,12 +241,12 @@ class ActionPicker(ModalOverlay):
 
         query = self._search.text().strip().lower()
         if query:
-            found = [(cat, spec) for cat in CATEGORIES for spec in cat.actions
+            found = [(cat, spec) for cat in self._categories for spec in cat.actions
                      if query in f"{cat.name} {spec.name} {spec.desc}".lower()]
-            self._hint.setText(f"Найдено: {len(found)}" if found else "Ничего не нашлось")
+            self._hint.setText(tr("Found: {count}", count=len(found)) if found else tr("Nothing found"))
             items = [(spec, cat.name) for cat, spec in found]
         else:
-            cat = next(c for c in CATEGORIES if c.id == self._category)
+            cat = next(c for c in self._categories if c.id == self._category)
             self._hint.setText(cat.hint)
             items = [(spec, "") for spec in cat.actions]
 
@@ -264,7 +267,7 @@ class ActionPicker(ModalOverlay):
         self._update_ok()
 
     def _select(self, action_id: str) -> None:
-        if not SPECS[action_id].available:
+        if not self._specs[action_id].available:
             return
         self.chosen = action_id
         for card in self._cards:

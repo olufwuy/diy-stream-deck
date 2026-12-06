@@ -19,6 +19,8 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
+from i18n import tr
+
 log = logging.getLogger("obs")
 
 COMMANDS = ("stream", "record", "scene", "source_mute")
@@ -45,7 +47,7 @@ class _WebSocket:
                  f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
                  f"Sec-WebSocket-Protocol: obswebsocket.json\r\n\r\n").encode())
             if b" 101 " not in self._reader.readline():
-                raise ObsError(f"на {host}:{port} отвечает не obs-websocket")
+                raise ObsError(tr("{host}:{port} is not an obs-websocket server", host=host, port=port))
             while self._reader.readline() not in (b"\r\n", b""):
                 pass
         except BaseException:
@@ -70,7 +72,7 @@ class _WebSocket:
     def _read(self, size: int) -> bytes:
         data = self._reader.read(size)
         if len(data) < size:
-            raise ObsError("OBS закрыл соединение")
+            raise ObsError(tr("OBS closed the connection"))
         return data
 
     def receive(self) -> dict:
@@ -81,13 +83,13 @@ class _WebSocket:
             if size >= 126:
                 size = int.from_bytes(self._read(2 if size == 126 else 8), "big")
             if size + len(message) > MAX_MESSAGE:
-                raise ObsError("слишком большой ответ")
+                raise ObsError(tr("reply is too large"))
             payload = self._read(size)
             opcode = first & 0x0F
             if opcode == _CLOSE:
                 if int.from_bytes(payload[:2], "big") == _WRONG_PASSWORD:
-                    raise ObsError("неверный пароль OBS")
-                raise ObsError(f"OBS закрыл соединение {payload[2:].decode(errors='replace')}".strip())
+                    raise ObsError(tr("wrong OBS password"))
+                raise ObsError(f"{tr('OBS closed the connection')} {payload[2:].decode(errors='replace')}".strip())
             if opcode == _PING:
                 self.send(payload, _PONG)
             elif opcode != _PONG:
@@ -116,11 +118,11 @@ class Obs:
             auth = hello.get("authentication")
             if auth:
                 if not self._password:
-                    raise ObsError("OBS просит пароль — впишите его в «Интеграциях»")
+                    raise ObsError(tr("OBS asks for a password. Enter it in Integrations"))
                 identify["authentication"] = _hash(_hash(self._password + auth["salt"]) + auth["challenge"])
             self._send(1, identify)
             if self._ws.receive()["op"] != 2:
-                raise ObsError("OBS не принял подключение")
+                raise ObsError(tr("OBS did not accept the connection"))
         except BaseException:
             self._ws.close()
             raise
@@ -142,7 +144,7 @@ class Obs:
                 break
         status = message["d"]["requestStatus"]
         if not status["result"]:
-            raise ObsError(status.get("comment") or f"{kind}: ошибка {status.get('code')}")
+            raise ObsError(status.get("comment") or tr("{kind}: error {code}", kind=kind, code=status.get("code")))
         return message["d"].get("responseData") or {}
 
 
@@ -167,27 +169,27 @@ def run_command(obs: Obs, command: str, target: str = "") -> str:
     """Выполнить команду кнопки. Вернуть, что получилось, — для лога и уведомления."""
     if command in ("stream", "record"):
         active = obs.request("ToggleStream" if command == "stream" else "ToggleRecord").get("outputActive")
-        name = "Стрим" if command == "stream" else "Запись"
+        name = tr("Stream") if command == "stream" else tr("Recording")
         if active is None:
-            return f"{name}: переключено"
+            return tr("{name}: toggled", name=name)
         if command == "stream":
-            return "Стрим запущен" if active else "Стрим остановлен"
-        return "Запись начата" if active else "Запись остановлена"
+            return tr("Stream started") if active else tr("Stream stopped")
+        return tr("Recording started") if active else tr("Recording stopped")
     if command == "scene":
         obs.request("SetCurrentProgramScene", sceneName=target)
-        return f"Сцена «{target}»"
+        return tr("Scene \"{target}\"", target=target)
     if command == "source_mute":
         muted = obs.request("ToggleInputMute", inputName=target)["inputMuted"]
-        return f"{target}: звук {'выключен' if muted else 'включён'}"
-    raise ValueError(f"неизвестная команда {command!r}")
+        return tr("{target}: sound muted", target=target) if muted else tr("{target}: sound on", target=target)
+    raise ValueError(tr("unknown command {command!r}", command=command))
 
 
 def _problem(exc: Exception) -> str:
     if isinstance(exc, ObsError):
         return str(exc)
     if isinstance(exc, OSError):
-        return "OBS не отвечает — запущен ли он и включён ли сервер WebSocket?"
-    return f"непонятный ответ OBS ({type(exc).__name__}: {exc})"
+        return tr("OBS is not responding. Is it running, and is the WebSocket server enabled?")
+    return tr("unexpected reply from OBS ({error})", error=f"{type(exc).__name__}: {exc}")
 
 
 class ObsController:
@@ -212,7 +214,7 @@ class ObsController:
                     result = run_command(obs, command, target)
             except Exception as exc:
                 log.warning("OBS: %s %s: %s", command, target, _problem(exc))
-                self._notify("OBS: не получилось", _problem(exc))
+                self._notify(tr("OBS: failed"), _problem(exc))
                 return
             log.info("OBS: %s", result)
             if command != "scene":       # смену сцены и так видно
@@ -239,7 +241,7 @@ class ObsController:
             try:
                 with self._open() as obs:
                     version = obs.request("GetVersion")["obsVersion"]
-                    text = f"Связь есть: OBS {version}, сцен — {len(scene_names(obs))}"
+                    text = tr("Connected: OBS {version}, scenes: {count}", version=version, count=len(scene_names(obs)))
             except Exception as exc:
                 callback(False, _problem(exc))
             else:

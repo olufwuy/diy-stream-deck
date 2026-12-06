@@ -13,6 +13,8 @@ import logging
 import time
 from ctypes import wintypes
 
+from i18n import tr
+
 log = logging.getLogger("keys")
 
 # --- таблица имён -> VK ---------------------------------------------------
@@ -76,16 +78,16 @@ def key_name_to_vk(name: str) -> int:
         return ord(norm.upper())
     if norm in _NAMED_VKS:
         return _NAMED_VKS[norm]
-    raise ValueError(f"неизвестная клавиша {name.strip()!r}")
+    raise ValueError(tr("unknown key {name!r}", name=name.strip()))
 
 
 def parse_keys(text: str) -> tuple[int, ...]:
     """"ctrl+shift+m" -> (VK_LCONTROL, VK_LSHIFT, VK_M). Ошибка -> ValueError."""
     if not isinstance(text, str) or not text.strip():
-        raise ValueError("пустая строка клавиш")
+        raise ValueError(tr("empty key string"))
     parts = text.split("+")
     if any(not p.strip() for p in parts):
-        raise ValueError(f"лишний '+' в {text!r} (сам знак '+' пиши как 'plus')")
+        raise ValueError(tr("extra '+' in {text!r} (write the '+' key itself as 'plus')", text=text))
     return tuple(key_name_to_vk(p) for p in parts)
 
 

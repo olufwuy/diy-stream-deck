@@ -43,5 +43,10 @@ for pid, buttons in presets.items():
     if len(presets) > 1:
         assert has_switch, f"в пресете {pid!r} нет кнопки переключения пресета"
 
+# --- сборка копирует app/lang (без него в релизе падает русский язык) ---
+build = (ROOT / "tools" / "build_release.ps1").read_text(encoding="utf-8-sig")
+assert re.search(r'Copy-Glob\s+"app\\lang"\s+"\*\.py"', build), "build_release.ps1 не копирует app/lang"
+assert (ROOT / "app" / "lang" / "__init__.py").exists()
+
 assert set(data.get("preset_meta", {})) <= set(presets)
 print("test_release: ok")

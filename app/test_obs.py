@@ -4,9 +4,12 @@ import json
 import socket
 import threading
 
+import i18n
 import obs
 from actions import ActionRunner
 from config import Config, ObsAction
+
+i18n.set_language("ru")      # тексты сверяются по-русски
 
 PASSWORD, SALT, CHALLENGE = "secret", "salt", "challenge"
 LONG_NAME = "Игра " * 40          # длиннее 125 байт — проверяет длинные кадры

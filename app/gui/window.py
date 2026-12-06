@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainW
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from gui import icons, theme, winframe
+from i18n import tr
 from gui.tray_icon import status_text
 
 SIDEBAR_WIDTH = 210
@@ -27,20 +28,19 @@ class Section:
 
 
 SECTIONS = [
-    Section("buttons", "Кнопки", 2,
-            "Превью устройства 2×4, выбор кнопки и панель настройки: подпись, действие, цвет подсветки. "
-            "Плитка будет подсвечиваться при реальном нажатии."),
-    Section("presets", "Пресеты", 4,
-            "Карточки пресетов: создать, переименовать, удалить, включить. Переключение из трея."),
-    Section("macros", "Макросы", 7,
-            "Цепочки шагов: клавиши, текст, паузы — для действия «Макрос»."),
-    Section("integrations", "Интеграции", 8,
-            "OBS, медиасессии Windows, звук приложений, Discord, DonationAlerts."),
-    Section("device", "Устройство", 5,
-            "Плата и COM-порт, переподключение, тест кнопок с журналом событий."),
-    Section("settings", "Настройки", 6,
-            "Автозапуск, закрывать в трей, уведомления, путь к config.json, экспорт и импорт."),
-]
+    Section("buttons", "Buttons", 2,
+            "Device preview 2×4, button selection and the settings panel: label, action, backlight color."),
+    Section("presets", "Presets", 4,
+            "Preset cards: create, rename, delete, activate. Switching from the tray."),
+    Section("macros", "Macros", 7,
+            "Step chains: keys, text, pauses, for the Macro action."),
+    Section("integrations", "Integrations", 8,
+            "OBS, Windows media sessions, app audio, Discord, DonationAlerts."),
+    Section("device", "Device", 5,
+            "Board and COM port, reconnect, button test with an event log."),
+    Section("settings", "Settings", 6,
+            "Autostart, close to tray, notifications, config.json path, export and import."),
+]   # английские исходники: tr() при построении окна
 
 
 class StatusCard(QFrame):
@@ -76,10 +76,10 @@ class StatusCard(QFrame):
         color, _ = status_text(port, config_error)
         self._dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
         if port is None:
-            self._title.setText("Нет связи")
-            self._detail.setText("ищу Pico…")
+            self._title.setText(tr("No connection"))
+            self._detail.setText(tr("Looking for Pico…"))
         else:
-            self._title.setText("Ошибка в config.json" if config_error else "Подключено")
+            self._title.setText(tr("Error in config.json") if config_error else tr("Connected"))
             self._detail.setText(f"Pico · {port}")
         self.setToolTip(config_error or "")
 
@@ -97,7 +97,7 @@ class PlaceholderPage(QWidget):
         header = QWidget()
         header.setObjectName("PageHeader")
         header.setAttribute(Qt.WA_StyledBackground)
-        title = QLabel(section.title)
+        title = QLabel(tr(section.title))
         title.setObjectName("PageTitle")
         header_layout = QHBoxLayout(header)
         header_layout.setContentsMargins(28, 18, 28, 18)
@@ -108,17 +108,17 @@ class PlaceholderPage(QWidget):
         icon = QLabel()
         icon.setPixmap(icons.render_svg(icons.ICONS[section.key], 40, theme.TEXT_3))
         icon.setAlignment(Qt.AlignCenter)
-        heading = QLabel(f"Раздел «{section.title}» пока пустой")
+        heading = QLabel(tr("The {title} section is empty for now", title=tr(section.title)))
         heading.setObjectName("PlaceholderTitle")
         heading.setAlignment(Qt.AlignCenter)
-        text = QLabel(section.description)
+        text = QLabel(tr(section.description))
         text.setObjectName("PlaceholderText")
         text.setAlignment(Qt.AlignCenter)
         text.setWordWrap(True)
         # Центрирующий layout не учитывает перенос строк — задаём размер явно, иначе видна одна строка.
         text.setFixedWidth(420)
         text.setMinimumHeight(text.heightForWidth(420))
-        stage = QLabel(f"этап {section.stage}")
+        stage = QLabel(tr("stage {stage}", stage=section.stage))
         stage.setObjectName("PlaceholderStage")
 
         body = QVBoxLayout()
@@ -143,7 +143,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Стримдек")
+        self.setWindowTitle(tr("DIY Stream Deck"))
         self.setWindowIcon(icons.logo_icon())
         self.setMinimumSize(960, 640)
         self.quitting = False   # True — закрываемся по-настоящему, а не в трей
@@ -164,7 +164,7 @@ class MainWindow(QMainWindow):
         self._nav.setExclusive(True)
         self._index: dict[str, int] = {}
         for i, section in enumerate(SECTIONS):
-            button = QPushButton("   " + section.title)   # пробелы — отступ 12 px от иконки, как в макете
+            button = QPushButton("   " + tr(section.title))   # пробелы — отступ 12 px от иконки, как в макете
             button.setObjectName("NavButton")
             button.setCheckable(True)
             button.setCursor(Qt.PointingHandCursor)

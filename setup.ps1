@@ -27,7 +27,7 @@ function Ask($question) {
     return ($a -match '^(y|д)')
 }
 function Fail($msg) { Write-Host "✘ $msg" -ForegroundColor Red; exit 1 }
-$AccessHint = "Если ошибка доступа к файлам — перенесите папку проекта из iCloud/OneDrive в обычную папку."
+$AccessHint = "If this is a file access error, move the project folder out of iCloud/OneDrive to a normal folder."
 function Step($msg) { Write-Host ""; Write-Host "== $msg" -ForegroundColor Cyan }
 
 # Запуск Python-кода через временный .py (передача кода через -c ломает кавычки в Windows PowerShell 5.1).
@@ -91,36 +91,36 @@ function Install-Python {
 
     if ($DryRunInstall) {
         if ($hasWinget) { Write-Host "[dry-run] winget $($wingetArgs -join ' ')" }
-        else { Write-Host "[dry-run] winget не найден" }
-        Write-Host "[dry-run] запасной путь: Invoke-WebRequest -Uri $url -OutFile $installer"
+        else { Write-Host "[dry-run] winget not found" }
+        Write-Host "[dry-run] fallback: Invoke-WebRequest -Uri $url -OutFile $installer"
         Write-Host "[dry-run] Start-Process -FilePath $installer -ArgumentList '$($instArgs -join ' ')' -Wait -PassThru"
         return [bool]$false
     }
 
     if ($hasWinget) {
-        Write-Host "Устанавливаю Python через winget ($PythonWingetId) ..."
+        Write-Host "Installing Python with winget ($PythonWingetId) ..."
         & winget @wingetArgs | Out-Host
         $wc = $LASTEXITCODE
         if ($wc -eq 0) { return [bool]$true }
-        Write-Host "! winget завершился с кодом $wc" -ForegroundColor Yellow
+        Write-Host "! winget exited with code $wc" -ForegroundColor Yellow
         Refresh-Path
         if (Find-Python) { return [bool]$true }
-        Write-Host "пробую установщик с python.org" -ForegroundColor Yellow
+        Write-Host "trying the installer from python.org" -ForegroundColor Yellow
     } else {
-        Write-Host "winget не найден, пробую установщик с python.org"
+        Write-Host "winget not found, trying the installer from python.org"
     }
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $ProgressPreference = 'SilentlyContinue'
-        Write-Host "Скачиваю $url ..."
+        Write-Host "Downloading $url ..."
         Invoke-WebRequest -Uri $url -OutFile $installer -UseBasicParsing
-        Write-Host "Запускаю установщик (тихо, только для текущего пользователя) ..."
+        Write-Host "Running the installer (silent, current user only) ..."
         $p = Start-Process -FilePath $installer -ArgumentList $instArgs -Wait -PassThru
         # 0 — успех, 3010 — нужна перезагрузка, 1638 — уже стоит другая версия; дальше всё равно ищем Python
-        if (@(0, 3010, 1638) -notcontains $p.ExitCode) { Write-Host "! установщик Python завершился с кодом $($p.ExitCode)" -ForegroundColor Yellow }
+        if (@(0, 3010, 1638) -notcontains $p.ExitCode) { Write-Host "! Python installer exited with code $($p.ExitCode)" -ForegroundColor Yellow }
         return [bool]$true
     } catch {
-        Write-Host "✘ не удалось скачать/запустить установщик: $_" -ForegroundColor Red
+        Write-Host "✘ could not download or run the installer: $_" -ForegroundColor Red
         return [bool]$false
     } finally {
         Remove-Item $installer -Force -ErrorAction SilentlyContinue
@@ -133,52 +133,52 @@ $py = Find-Python
 $venvOk = Test-Venv
 $needInstall = $false
 if (-not $py) {
-    Write-Host "Python не найден."
+    Write-Host "Python not found."
     $needInstall = -not $venvOk
 } else {
     $m = [regex]::Match($py.Version, 'Python (\d+\.\d+)')
     if ([version]$m.Groups[1].Value -lt $MinPython) {
-        Write-Host "Найден $($py.Version), нужен Python $MinPython или новее." -ForegroundColor Yellow
+        Write-Host "Found $($py.Version), need Python $MinPython or newer." -ForegroundColor Yellow
         $needInstall = -not $venvOk
         $py = $null
     }
 }
 if ($needInstall) {
-    if (-not (Ask "Установить Python ${PythonVersion}?")) { Fail "Без Python продолжить нельзя." }
+    if (-not (Ask "Install Python ${PythonVersion}?")) { Fail "Cannot continue without Python." }
     $ok = Install-Python
-    if ($DryRunInstall) { Write-Host "[dry-run] установка пропущена, выхожу."; exit 0 }
+    if ($DryRunInstall) { Write-Host "[dry-run] install skipped, exiting."; exit 0 }
     Refresh-Path
     $py = Find-Python
     if (-not $py) {
-        if (-not $ok) { Fail "Не удалось установить Python. Установите его вручную с python.org (галочка Add to PATH) и запустите setup.bat снова." }
-        Fail "Python установлен, но не найден. Закройте окно и запустите setup.bat ещё раз."
+        if (-not $ok) { Fail "Could not install Python. Install it manually from python.org (tick Add to PATH) and run setup.bat again." }
+        Fail "Python is installed but not found. Close this window and run setup.bat again."
     }
 }
 if ($py) { Write-Host "✔ $($py.Version)" }
 $report["Python"] = [bool]$py -or $venvOk
 
 # --- b. .venv ---
-Step "2. Виртуальное окружение .venv"
-if ($venvOk) { Write-Host "✔ .venv уже есть" }
+Step "2. Virtual environment (.venv)"
+if ($venvOk) { Write-Host "✔ .venv already exists" }
 else {
-    if (Test-Path $Venv) { Write-Host ".venv повреждён, пересоздаю (--clear) ..." } else { Write-Host "Создаю .venv ..." }
+    if (Test-Path $Venv) { Write-Host ".venv is broken, recreating (--clear) ..." } else { Write-Host "Creating .venv ..." }
     & $py.Cmd @($py.Args) -m venv --clear $Venv | Out-Host
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPy)) { Fail "не удалось создать .venv. $AccessHint" }
-    Write-Host "✔ .venv создан"
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $VenvPy)) { Fail "could not create .venv. $AccessHint" }
+    Write-Host "✔ .venv created"
 }
 $report[".venv"] = $true
 
 # --- c. pip ---
-Step "3. Библиотеки (pip)"
+Step "3. Libraries (pip)"
 & $VenvPy -m pip install --upgrade pip --quiet --disable-pip-version-check
-if ($LASTEXITCODE -ne 0) { Write-Host "! pip не обновился (не критично, нужен интернет)" -ForegroundColor Yellow }
+if ($LASTEXITCODE -ne 0) { Write-Host "! pip was not updated (not critical, needs internet)" -ForegroundColor Yellow }
 & $VenvPy -m pip install -r (Join-Path $Root "app\requirements.txt") --disable-pip-version-check
-if ($LASTEXITCODE -ne 0) { Fail "не удалось установить библиотеки из app\requirements.txt. Проверьте интернет и запустите setup.bat снова. $AccessHint" }
-Write-Host "✔ библиотеки установлены"
-$report["Библиотеки"] = $true
+if ($LASTEXITCODE -ne 0) { Fail "could not install libraries from app\requirements.txt. Check your internet and run setup.bat again. $AccessHint" }
+Write-Host "✔ libraries installed"
+$report["Libraries"] = $true
 
 # --- d. импорты ---
-Step "4. Проверка импортов"
+Step "4. Import check"
 $allImports = $true
 foreach ($m in "serial", "winrt.windows.media.control", "PySide6.QtWidgets") {
     $err = & $VenvPy -c "import $m" 2>&1 | Select-Object -Last 1
@@ -186,14 +186,14 @@ foreach ($m in "serial", "winrt.windows.media.control", "PySide6.QtWidgets") {
     else {
         Write-Host "✘ $m" -ForegroundColor Red
         if ($err) { Write-Host "    $err" -ForegroundColor Red }
-        if ("$err" -match "DLL load failed") { Write-Host "    Установите Microsoft Visual C++ Redistributable x64: https://aka.ms/vs/17/release/vc_redist.x64.exe" -ForegroundColor Yellow }
+        if ("$err" -match "DLL load failed") { Write-Host "    Install Microsoft Visual C++ Redistributable x64: https://aka.ms/vs/17/release/vc_redist.x64.exe" -ForegroundColor Yellow }
         $allImports = $false
     }
 }
-$report["Импорт модулей"] = $allImports
+$report["Module imports"] = $allImports
 
 # --- e. инструменты прошивки ---
-Step "5. Инструменты прошивки"
+Step "5. Firmware tools"
 $FlashCli = Join-Path $ToolsDir "arduino-cli.exe"
 $FlashYaml = Join-Path $ToolsDir "arduino-cli.yaml"
 
@@ -222,7 +222,7 @@ board_manager:
     if ($DryRunInstall) {
         Write-Host "[dry-run] Invoke-WebRequest -Uri $zipUrl -OutFile $zip"
         Write-Host "[dry-run] Expand-Archive -Path $zip -DestinationPath $ToolsDir -Force"
-        Write-Host "[dry-run] запись ${FlashYaml}:"
+        Write-Host "[dry-run] writing ${FlashYaml}:"
         Write-Host $yaml
         Write-Host "[dry-run] $FlashCli $($cfg -join ' ') core update-index"
         Write-Host "[dry-run] $FlashCli $($cfg -join ' ') core install rp2040:rp2040@$ArduinoPicoVersion"
@@ -233,38 +233,38 @@ board_manager:
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $ProgressPreference = 'SilentlyContinue'
         if (-not (Test-Path $FlashCli)) {
-            Write-Host "Скачиваю arduino-cli $ArduinoCliVersion ..."
+            Write-Host "Downloading arduino-cli $ArduinoCliVersion ..."
             Invoke-WebRequest -Uri $zipUrl -OutFile $zip -UseBasicParsing
             Expand-Archive -Path $zip -DestinationPath $ToolsDir -Force
         }
-        if (-not (Test-Path $FlashCli)) { throw "arduino-cli.exe не появился в $ToolsDir" }
+        if (-not (Test-Path $FlashCli)) { throw "arduino-cli.exe did not appear in $ToolsDir" }
         [IO.File]::WriteAllText($FlashYaml, $yaml, (New-Object Text.UTF8Encoding $false))
-        Write-Host "Обновляю список плат ..."
+        Write-Host "Updating the board list ..."
         & $FlashCli @cfg core update-index | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "core update-index завершился с кодом $LASTEXITCODE" }
-        Write-Host "Устанавливаю ядро arduino-pico $ArduinoPicoVersion (долго, ~300 МБ) ..."
+        if ($LASTEXITCODE -ne 0) { throw "core update-index exited with code $LASTEXITCODE" }
+        Write-Host "Installing the arduino-pico core $ArduinoPicoVersion (slow, ~300 MB) ..."
         & $FlashCli @cfg core install "rp2040:rp2040@$ArduinoPicoVersion" | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw "core install завершился с кодом $LASTEXITCODE" }
+        if ($LASTEXITCODE -ne 0) { throw "core install exited with code $LASTEXITCODE" }
         return (Test-FlashTools)
     } catch {
-        Write-Host "✘ не удалось установить инструменты прошивки: $_" -ForegroundColor Red
-        Write-Host "  Нужен интернет. Запустите setup.bat ещё раз — установка продолжится." -ForegroundColor Yellow
+        Write-Host "✘ could not install firmware tools: $_" -ForegroundColor Red
+        Write-Host "  Internet is required. Run setup.bat again to continue the install." -ForegroundColor Yellow
         return $false
     } finally {
         Remove-Item $zip -Force -ErrorAction SilentlyContinue
     }
 }
 
-if (Test-FlashTools) { Write-Host "✔ инструменты прошивки уже установлены ($ToolsDir)" -ForegroundColor Green; $report["Инструменты прошивки"] = $true }
-elseif (Ask "Установить инструменты прошивки (arduino-cli + ядро arduino-pico, ~300 МБ, 5–15 минут)? Нужны, чтобы прошивать плату из программы") {
+if (Test-FlashTools) { Write-Host "✔ firmware tools already installed ($ToolsDir)" -ForegroundColor Green; $report["Firmware tools"] = $true }
+elseif (Ask "Install firmware tools (arduino-cli + arduino-pico core, ~300 MB, 5-15 minutes)? They are needed to flash the board from the app") {
     $okTools = [bool](Install-FlashTools | Select-Object -Last 1)
-    if ($DryRunInstall) { $report["Инструменты прошивки"] = $null }
-    elseif ($okTools) { Write-Host "✔ инструменты прошивки установлены" -ForegroundColor Green; $report["Инструменты прошивки"] = $true }
-    else { $report["Инструменты прошивки"] = $false }
-} else { Write-Host "пропущено"; $report["Инструменты прошивки"] = $null }
+    if ($DryRunInstall) { $report["Firmware tools"] = $null }
+    elseif ($okTools) { Write-Host "✔ firmware tools installed" -ForegroundColor Green; $report["Firmware tools"] = $true }
+    else { $report["Firmware tools"] = $false }
+} else { Write-Host "skipped"; $report["Firmware tools"] = $null }
 
 # --- f. плата ---
-Step "6. Поиск платы"
+Step "6. Board detection"
 $AppDir = Join-Path $Root "app"
 $findCode = @'
 import sys
@@ -277,14 +277,14 @@ for p in list_ports.comports():
             print(p.device); break
 '@
 $ports = @(Run-Py $findCode @($AppDir) | Where-Object { $_ -is [string] -and $_ })
-if ($ports.Count -gt 0) { Write-Host "✔ плата найдена: $($ports -join ', ')" -ForegroundColor Green }
-else { Write-Host "✘ плата не найдена — подключите и проверьте кабель" -ForegroundColor Yellow }
-$report["Плата (COM-порт)"] = ($ports.Count -gt 0)
+if ($ports.Count -gt 0) { Write-Host "✔ board found: $($ports -join ', ')" -ForegroundColor Green }
+else { Write-Host "✘ board not found - plug it in and check the cable" -ForegroundColor Yellow }
+$report["Board (COM port)"] = ($ports.Count -gt 0)
 
 # --- g. ярлык ---
-Step "7. Ярлык на рабочем столе"
-if ($NoShortcut) { Write-Host "пропущено (-NoShortcut)"; $report["Ярлык"] = $null }
-elseif (Ask "Создать ярлык на рабочем столе?") {
+Step "7. Desktop shortcut"
+if ($NoShortcut) { Write-Host "skipped (-NoShortcut)"; $report["Shortcut"] = $null }
+elseif (Ask "Create a desktop shortcut?") {
     $lnkCode = @'
 import sys, os
 from pathlib import Path
@@ -299,25 +299,25 @@ try:
     from gui.settings_page import ensure_icon
     icon = ensure_icon()
 except Exception as e:
-    print("иконка недоступна:", e, file=sys.stderr)
+    print("icon unavailable:", e, file=sys.stderr)
 print(system.create_desktop_shortcut(icon, folder=folder))
 '@
     if ($ShortcutFolder) { New-Item -ItemType Directory -Force -Path $ShortcutFolder | Out-Null }
     $out = Run-Py $lnkCode @($AppDir, $ShortcutFolder)
-    if ($LASTEXITCODE -eq 0) { Write-Host "✔ ярлык: $($out | Select-Object -Last 1)" -ForegroundColor Green; $report["Ярлык"] = $true }
-    else { Write-Host "✘ ярлык не создан: $out" -ForegroundColor Red; $report["Ярлык"] = $false }
-} else { Write-Host "пропущено"; $report["Ярлык"] = $null }
+    if ($LASTEXITCODE -eq 0) { Write-Host "✔ shortcut: $($out | Select-Object -Last 1)" -ForegroundColor Green; $report["Shortcut"] = $true }
+    else { Write-Host "✘ shortcut not created: $out" -ForegroundColor Red; $report["Shortcut"] = $false }
+} else { Write-Host "skipped"; $report["Shortcut"] = $null }
 
 # --- h. итог ---
-Step "Итог"
+Step "Summary"
 foreach ($k in $report.Keys) {
     $v = $report[$k]
     if ($v -eq $true) { Write-Host ("  ✔ " + $k) -ForegroundColor Green }
-    elseif ($v -eq $false) { Write-Host ("  ✘ " + $k + " — не хватает") -ForegroundColor Red }
-    else { Write-Host ("  - " + $k + " — пропущено") }
+    elseif ($v -eq $false) { Write-Host ("  ✘ " + $k + " - missing") -ForegroundColor Red }
+    else { Write-Host ("  - " + $k + " - skipped") }
 }
 Write-Host ""
-Write-Host "Запуск: ярлык «Стримдек» на рабочем столе или"
+Write-Host "To start: use the DIY Stream Deck shortcut on the desktop, or run"
 Write-Host "  .venv\Scripts\pythonw.exe app\main.py"
 if (-not $allImports) { exit 1 }
 exit 0

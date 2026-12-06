@@ -24,6 +24,7 @@ DEFAULTS: dict[str, Any] = {
     "confirm_stream": True,     # старт и стоп стрима — двойным нажатием кнопки
     "obs_host": "127.0.0.1",    # obs-websocket; "localhost" на Windows подключается на пару секунд дольше
     "obs_port": 4455,
+    "language": "en",           # язык интерфейса: en | ru
     "obs_password": "",         # хранится открытым текстом — файл локальный
 }
 

@@ -13,13 +13,14 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Optional
 
+from i18n import tr
+
 log = logging.getLogger("system")
 
 APP_DIR = Path(__file__).resolve().parent
 MAIN_SCRIPT = APP_DIR / "main.py"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "DIYStreamDeck"
-SHORTCUT_NAME = "Стримдек.lnk"
 NO_RELAUNCH_ENV = "STREAMDECK_NO_RELAUNCH"
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
@@ -124,24 +125,39 @@ $s.WorkingDirectory = $env:SD_DIR
 if ($env:SD_ICON) { $s.IconLocation = $env:SD_ICON }
 $s.Description = 'DIY Stream Deck'
 $s.Save()
-if (-not (Test-Path -LiteralPath $tmp)) { Write-Error 'ярлык не сохранился'; exit 1 }
+if (-not (Test-Path -LiteralPath $tmp)) { Write-Error 'shortcut was not saved'; exit 1 }
 Move-Item -LiteralPath $tmp -Destination $path -Force
-if (-not (Test-Path -LiteralPath $path)) { Write-Error 'не удалось переименовать ярлык'; exit 1 }
+if (-not (Test-Path -LiteralPath $path)) { Write-Error 'could not rename the shortcut'; exit 1 }
 Write-Output $path
 """
+
+
+SHORTCUT_NAME = "DIY Stream Deck.lnk"     # постоянное: при смене языка не плодим дубли
+
+
+def shortcut_name() -> str:
+    """Имя ярлыка на рабочем столе (не зависит от языка интерфейса)."""
+    return SHORTCUT_NAME
 
 
 def create_desktop_shortcut(icon: Optional[Path] = None, folder: Optional[Path] = None) -> Path:
     """Ярлык «Стримдек» на рабочем столе (или в folder): pythonw.exe main.py — без окна консоли.
     Значения передаём через переменные окружения, чтобы не возиться с кавычками в путях."""
-    env = dict(os.environ, SD_NAME=SHORTCUT_NAME, SD_TARGET=pythonw(), SD_ARGS=f'"{MAIN_SCRIPT}"',
+    env = dict(os.environ, SD_NAME=shortcut_name(), SD_TARGET=pythonw(), SD_ARGS=f'"{MAIN_SCRIPT}"',
                SD_DIR=str(APP_DIR), SD_ICON=str(icon) if icon else "", SD_FOLDER=str(folder) if folder else "")
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUT_PS],
                             env=env, capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
     output = result.stdout.decode("utf-8", errors="replace").strip()
     if result.returncode != 0 or not output:
-        error = result.stderr.decode("utf-8", errors="replace").strip() or f"код {result.returncode}"
-        raise OSError(f"не удалось создать ярлык: {error}")
+        error = result.stderr.decode("utf-8", errors="replace").strip() or tr("code {code}", code=result.returncode)
+        raise OSError(tr("could not create the shortcut: {error}", error=error))
     path = Path(output.splitlines()[-1])
+    # Ярлык переименован из .tmp — рабочий стол об этом не узнаёт и не рисует его до обновления.
+    # SHCNE_CREATE (0x2) + SHCNE_UPDATEDIR (0x1000), SHCNF_PATHW (0x5).
+    try:
+        ctypes.windll.shell32.SHChangeNotify(0x2, 0x5, ctypes.c_wchar_p(str(path)), None)
+        ctypes.windll.shell32.SHChangeNotify(0x1000, 0x5, ctypes.c_wchar_p(str(path.parent)), None)
+    except Exception as exc:
+        log.warning("SHChangeNotify не сработал: %s", exc)
     log.info("Ярлык создан: %s", path)
     return path

@@ -16,6 +16,9 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional
 
+import i18n
+from i18n import tr
+
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
 LOG_PATH = APP_DIR / "streamdeck.log"
@@ -26,11 +29,16 @@ MB_ICONERROR = 0x10
 MB_SETFOREGROUND = 0x10000
 MB_TOPMOST = 0x40000
 
-# (модуль для пробного импорта, название для человека)
-REQUIRED = (
-    ("PySide6.QtWidgets", "PySide6 — окно программы"),
-    ("serial", "pyserial — связь с платой"),
-)
+SETTINGS_PATH = APP_DIR / "settings.json"
+
+
+def _required() -> tuple:
+    """(модуль для пробного импорта, название для человека)."""
+    return (
+        ("PySide6.QtWidgets", tr("PySide6 - the program window")),
+        ("serial", tr("pyserial - connection to the board")),
+    )
+
 
 log = logging.getLogger("startup")
 
@@ -48,8 +56,9 @@ def check(version_info=None) -> list[str]:
     problems = []
     version = tuple(version_info if version_info is not None else sys.version_info[:3])
     if version[:2] < MIN_PYTHON:
-        problems.append(f"Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]} или новее (сейчас {'.'.join(map(str, version))})")
-    for module, title in REQUIRED:
+        problems.append(tr("Python {required} or newer (you have {current})",
+                           required=f"{MIN_PYTHON[0]}.{MIN_PYTHON[1]}", current=".".join(map(str, version))))
+    for module, title in _required():
         if not _can_import(module):
             problems.append(title)
     return problems
@@ -58,17 +67,17 @@ def check(version_info=None) -> list[str]:
 def message(problems: list[str], root: Optional[Path] = None, prefix: Optional[str] = None) -> str:
     root = ROOT if root is None else Path(root)
     prefix = sys.prefix if prefix is None else prefix
-    lines = ["Программа не может запуститься. Не хватает:", ""]
+    lines = [tr("The program cannot start. Missing:"), ""]
     lines += [f"  • {p}" for p in problems]
-    lines += ["", "Запустите setup.bat в папке программы, он всё установит."]
+    lines += ["", tr("Run setup.bat in the program folder, it will install everything.")]
     venv = root / ".venv"
     try:
         foreign = venv.is_dir() and Path(prefix).resolve() != venv.resolve()
     except OSError:
         foreign = False
     if foreign:
-        lines += ["", "Похоже, программа запущена не тем Python — запускайте ярлыком DIY Stream Deck "
-                      "или через setup.bat."]
+        lines += ["", tr("The program seems to be running with the wrong Python. Start it with the "
+                         "DIY Stream Deck shortcut or through setup.bat.")]
     return "\n".join(lines)
 
 
@@ -94,7 +103,20 @@ def _append_log(text: str) -> None:
         pass
 
 
+def apply_language(path: Optional[Path] = None) -> None:
+    """Язык интерфейса из settings.json — до любых окон. Не читается — английский."""
+    code = None
+    try:
+        import json
+        data = json.loads((SETTINGS_PATH if path is None else Path(path)).read_text(encoding="utf-8-sig"))
+        code = data.get("language") if isinstance(data, dict) else None
+    except (OSError, ValueError):
+        pass
+    i18n.set_language(code)
+
+
 def ensure_or_exit() -> None:
+    apply_language()
     problems = check()
     if not problems:
         return

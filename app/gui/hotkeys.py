@@ -16,6 +16,8 @@ from typing import Callable, Optional
 from PySide6.QtCore import QAbstractNativeEventFilter, QObject, Signal
 from PySide6.QtWidgets import QApplication
 
+from i18n import tr
+
 log = logging.getLogger("gui")
 
 WM_HOTKEY = 0x0312
@@ -72,7 +74,7 @@ class GlobalHotkeys(QObject):
             return None
         busy = [f"Ctrl+Alt+{n}" for n in range(1, PRESET_HOTKEYS + 1)
                 if self._register(PRESET_BASE_ID + n, ord(str(n)), f"Ctrl+Alt+{n}")]
-        return f"заняты другой программой: {', '.join(busy)}" if busy else None
+        return tr("in use by another program: {keys}", keys=", ".join(busy)) if busy else None
 
     def unregister_all(self) -> None:
         self._unregister(list(self._registered))
@@ -85,8 +87,8 @@ class GlobalHotkeys(QObject):
             return None
         error = ctypes.get_last_error()
         log.warning("Горячая клавиша %s не зарегистрирована (ошибка %d)", text, error)
-        return ("занято другой программой" if error == ERROR_HOTKEY_ALREADY_REGISTERED
-                else f"не удалось (ошибка Windows {error})")
+        return (tr("in use by another program") if error == ERROR_HOTKEY_ALREADY_REGISTERED
+                else tr("failed (Windows error {error})", error=error))
 
     def _unregister(self, ids: list[int]) -> None:
         for hotkey_id in ids:

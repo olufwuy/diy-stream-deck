@@ -6,6 +6,9 @@ from pathlib import Path
 
 import device
 import firmware
+import i18n
+
+i18n.set_language("ru")      # тексты ошибок сверяются по-русски
 
 
 class FakeSerial:

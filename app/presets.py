@@ -9,6 +9,8 @@ import copy
 import re
 from typing import Optional
 
+from i18n import tr
+
 DEFAULT_COLORS = ("#8EA6FF", "#5CC8F0", "#F5B84B", "#5BD08A", "#A78BFA", "#FF6B6B", "#ECEDEF")
 
 
@@ -98,7 +100,7 @@ def delete(data: dict, preset_id: str) -> None:
     if preset_id not in all_ids:
         raise KeyError(preset_id)
     if len(all_ids) == 1:
-        raise ValueError("нельзя удалить единственный пресет")
+        raise ValueError(tr("cannot delete the only preset"))
     index = all_ids.index(preset_id)
     for pid, number in references(data, preset_id):
         data["presets"][pid].pop(number, None)

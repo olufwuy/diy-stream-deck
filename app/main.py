@@ -19,15 +19,18 @@ import ctypes
 import logging
 import sys
 import threading
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
 
 import startup_check
+import i18n
+from i18n import tr
 
 startup_check.ensure_or_exit()      # до PySide6 и модулей, которые его тянут: нет библиотек — понятное окно
 
-from PySide6.QtCore import QCoreApplication, QTimer
+from PySide6.QtCore import QCoreApplication, QProcess, QTimer
 from PySide6.QtWidgets import QApplication
 
 from actions import ActionRunner
@@ -55,6 +58,9 @@ import system
 
 LOG_PATH = Path(__file__).with_name("streamdeck.log")
 CONFIG_CHECK_MS = 2000
+RESTART_FLAG = "--restarted"    # новый процесс после смены языка: ждёт, пока старый выйдет
+RESTART_WAIT_S = 10         # сколько ждать mutex старого процесса
+RESTART_POLL_S = 0.25
 RUN_NOW_HOLD_MS = 80        # «Выполнить сейчас»: сколько держать клавиши
 
 log = logging.getLogger("main")
@@ -73,7 +79,7 @@ def report_error(exc_type, exc_value) -> None:
         return
     brief = f"{exc_type.__name__}: {str(exc_value)[:100]}" if str(exc_value) else exc_type.__name__
     try:
-        notify("Стримдек", f"Внутренняя ошибка: {brief}. Подробности — в журнале app\\streamdeck.log")
+        notify(tr("DIY Stream Deck"), tr("Internal error: {error}. Details are in the log app\\streamdeck.log", error=brief))
     except Exception:
         pass
 
@@ -124,8 +130,9 @@ def main() -> int:
         except Exception:
             pass
         startup_check.show_error(
-            "DIY Stream Deck", f"Программа не смогла запуститься.\n\n{type(exc).__name__}: {str(exc)[:200]}\n\n"
-                               f"Подробности — в журнале:\n{LOG_PATH}")
+            "DIY Stream Deck",
+            tr("The program could not start.\n\n{error}\n\nDetails are in the log:\n{path}",
+               error=f"{type(exc).__name__}: {str(exc)[:200]}", path=LOG_PATH))
         return 1
 
 
@@ -140,9 +147,27 @@ def _run() -> int:
     winframe.set_app_id("DIYStreamDeck.App")
     app = QApplication(sys.argv)
 
-    if not single_instance.acquire():
+    restarted = RESTART_FLAG in sys.argv[1:]
+    got_lock = single_instance.acquire()
+    if restarted and not got_lock:
+        # Перезапуск из настроек: старый процесс ещё закрывает порт и выходит — ждём его mutex.
+        deadline = time.monotonic() + RESTART_WAIT_S
+        while not got_lock and time.monotonic() < deadline:
+            single_instance.release()
+            time.sleep(RESTART_POLL_S)
+            got_lock = single_instance.acquire()
+    if not got_lock and restarted:
+        # Старый процесс не вышел: просить его показать окно нельзя — он как раз закрывается.
+        setup_logging()
+        log.error("Перезапуск: предыдущая копия не вышла за %s с", RESTART_WAIT_S)
+        i18n.set_language(Settings().get("language"))
+        startup_check.show_error(
+            "DIY Stream Deck",
+            tr("Could not restart DIY Stream Deck: the previous copy is still running. Start it again from the shortcut."))
+        return 1
+    if not got_lock:
         if not single_instance.ask_running_to_show():
-            ctypes.windll.user32.MessageBoxW(None, "Стримдек уже запущен — иконка в трее.", "Стримдек", 0x40)
+            ctypes.windll.user32.MessageBoxW(None, tr("Stream Deck is already running - see the tray icon."), tr("DIY Stream Deck"), 0x40)
         return 0
 
     setup_logging()
@@ -158,6 +183,7 @@ def _run() -> int:
     media = MediaController()
     audio = AudioController()
     settings = Settings()
+    i18n.set_language(settings.get("language"))
     obs = ObsController(lambda: (settings.get("obs_host"), settings.get("obs_port"), settings.get("obs_password")))
     switch_source = [""]   # кто сменил пресет: "device" / "hotkey" — для текста уведомления
 
@@ -243,7 +269,7 @@ def _run() -> int:
         """«Проверить» в «Макросах» — тем же потоком, что и кнопки."""
         steps = parse_macros(store.raw()).get(macro_id)
         if steps is not None:
-            runner.macros.run(f"Макрос {macro_id!r} (проверка)", steps)
+            runner.macros.run(f"Macro {macro_id!r} (test)", steps)
 
     def open_macro(macro_id: str) -> None:
         macros_page.select(macro_id)
@@ -304,8 +330,8 @@ def _run() -> int:
         # Пресет сменился, а окна не видно (трей, позже — кнопка на устройстве) — сказать об этом.
         source, switch_source[0] = switch_source[0], ""
         if last_active[0] is not None and active != last_active[0] and not window.isActiveWindow():
-            how = {"device": "Включён кнопкой на устройстве", "hotkey": "Включён горячей клавишей"}
-            tray.notify(f"Пресет «{presets.title(data, active)}»", how.get(source, "Включён"))
+            how = {"device": tr("Switched with a device button"), "hotkey": tr("Switched with a hotkey")}
+            tray.notify(tr("Preset \"{name}\"", name=presets.title(data, active)), how.get(source, tr("Switched")))
         last_active[0] = active
         refresh_status()
 
@@ -314,19 +340,28 @@ def _run() -> int:
     bridge.button_event.connect(buttons_page.on_button_event)
     bridge.notify.connect(lambda title, message: tray.notify(title, message))
     bridge.mic_changed.connect(lambda muted: tray.notify(
-        "Микрофон выключен" if muted else "Микрофон включён", "Переключён кнопкой стримдека"))
+        tr("Microphone muted") if muted else tr("Microphone on"), tr("Toggled with a Stream Deck button")))
 
     def quit_app() -> None:
         window.quitting = True
         window.close()
         app.quit()
 
+    def restart_app() -> None:
+        """Запустить новую копию программы и выйти обычным путём (порт и ресурсы закроет shutdown)."""
+        args = [str(Path(sys.argv[0]).resolve())] + [a for a in sys.argv[1:] if a != RESTART_FLAG] + [RESTART_FLAG]
+        if QProcess.startDetached(sys.executable, args):
+            quit_app()
+        else:
+            log.error("Не удалось перезапустить программу: %s %s", sys.executable, args)
+            tray.notify(tr("DIY Stream Deck"), tr("Could not restart. Please start the app again manually."))
+
     hint_shown = False
 
     def on_hidden_to_tray() -> None:
         nonlocal hint_shown
         if not hint_shown:
-            tray.notify("Стримдек работает в трее", "Кнопки продолжают работать. Выход — через меню иконки.")
+            tray.notify(tr("Stream Deck is running in the tray"), tr("Buttons keep working. To quit, use the icon menu."))
             hint_shown = True
 
     tray.open_requested.connect(window.bring_to_front)
@@ -334,6 +369,7 @@ def _run() -> int:
     tray.preset_chosen.connect(lambda pid: preset_ops.activate(pid))
     tray.quit_requested.connect(quit_app)
     window.quit_requested.connect(quit_app)
+    settings_page.restart_requested.connect(restart_app)
     window.hidden_to_tray.connect(on_hidden_to_tray)
     show_server = single_instance.ShowRequestServer()
     show_server.show_requested.connect(window.bring_to_front)
@@ -360,8 +396,10 @@ def _run() -> int:
     # --- старт ---
     tray.show()
     refresh_config()
-    if "--tray" not in sys.argv[1:]:
+    if restarted or "--tray" not in sys.argv[1:]:   # после перезапуска из настроек — снова окно настроек
         window.show()
+        if restarted:
+            window.show_section("settings")
     media.start()
     reader.start()
     log.info("Работаю. Окно — по клику на иконку в трее, выход — через её меню.")

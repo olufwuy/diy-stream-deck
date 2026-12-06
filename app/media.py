@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 import startup_check
+from i18n import tr
 
 try:
     from winrt.windows.media.control import (
@@ -29,7 +30,11 @@ except ImportError:         # winrt необязателен: без него н
 
 log = logging.getLogger("media")
 
-NO_WINRT_TEXT = "Медиа-кнопки не работают: нет библиотеки winrt — запустите setup.bat"
+
+def no_winrt_text() -> str:
+    return tr("Media buttons don't work: the winrt library is missing. Run setup.bat")
+
+
 NOTIFY_INTERVAL = 60.0      # не чаще раза в минуту
 
 COMMANDS = ("play_pause", "play", "pause", "next", "prev")
@@ -119,9 +124,9 @@ class MediaController:
         self._notify_limit = startup_check.RateLimiter(NOTIFY_INTERVAL)
 
     def _no_winrt(self) -> None:
-        log.warning(NO_WINRT_TEXT)
+        log.warning(no_winrt_text())
         if self.on_notify and self._notify_limit.allow():
-            self.on_notify("Медиа", NO_WINRT_TEXT)
+            self.on_notify(tr("Media"), no_winrt_text())
 
     def start(self) -> None:
         self._thread.start()
@@ -191,7 +196,7 @@ async def _cli(args: list[str]) -> None:
 
 if __name__ == "__main__":
     if not HAVE_WINRT:
-        print(NO_WINRT_TEXT)
+        print(no_winrt_text())
         sys.exit(1)
     if len(sys.argv) not in (1, 3) or (len(sys.argv) == 3 and sys.argv[2] not in COMMANDS):
         print(__doc__)

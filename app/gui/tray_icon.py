@@ -15,6 +15,7 @@ from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPixma
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QMenu, QSystemTrayIcon, QVBoxLayout, QWidget, QWidgetAction
 
 from gui import icons, theme
+from i18n import tr
 
 log = logging.getLogger("gui")
 
@@ -30,10 +31,10 @@ def open_in_editor(path: Path) -> None:
 def status_text(port: Optional[str], config_error: Optional[str]) -> tuple[str, str]:
     """(цвет, текст) статуса — общий для трея и карточки в боковом меню."""
     if port is None:
-        return theme.TEXT_3, "Нет связи — ищу Pico…"
+        return theme.TEXT_3, tr("No connection, looking for Pico…")
     if config_error:
-        return theme.WARN, f"Ошибка в config.json · {port}"
-    return theme.OK, f"Подключено · {port}"
+        return theme.WARN, tr("Error in config.json · {port}", port=port)
+    return theme.OK, tr("Connected · {port}", port=port)
 
 
 class _Header(QWidget):
@@ -42,7 +43,7 @@ class _Header(QWidget):
     def __init__(self):
         super().__init__()
         self.setObjectName("TrayHeader")
-        title = QLabel("Стримдек")
+        title = QLabel(tr("DIY Stream Deck"))
         title.setObjectName("TrayHeaderTitle")
         self._dot = QLabel()
         self._dot.setFixedSize(8, 8)
@@ -94,18 +95,18 @@ class TrayIcon(QObject):
         self._preset_actions: list[QAction] = []
         self._preset_group = QActionGroup(self)
         self._preset_group.setExclusive(True)
-        self._error_action = self._menu.addAction("Ошибка в config.json — открыть", self.open_config)
+        self._error_action = self._menu.addAction(tr("Error in config.json, open it"), self.open_config)
         self._error_action.setVisible(False)
-        open_action = self._menu.addAction("Открыть настройку", self.open_requested.emit)
+        open_action = self._menu.addAction(tr("Open settings"), self.open_requested.emit)
         font = open_action.font()
         font.setBold(True)
         open_action.setFont(font)
-        self._menu.addAction("Переподключить устройство", self.reconnect_requested.emit)
+        self._menu.addAction(tr("Reconnect device"), self.reconnect_requested.emit)
         self._menu.addSeparator()
-        self._menu.addAction("Открыть config.json", self.open_config)
-        self._menu.addAction("Открыть лог", lambda: open_in_editor(self._log_path))
+        self._menu.addAction(tr("Open config.json"), self.open_config)
+        self._menu.addAction(tr("Open log"), lambda: open_in_editor(self._log_path))
         self._menu.addSeparator()
-        quit_action: QAction = self._menu.addAction("Выход", self.quit_requested.emit)
+        quit_action: QAction = self._menu.addAction(tr("Quit"), self.quit_requested.emit)
         quit_action.setMenuRole(QAction.QuitRole)
 
         self._tray = QSystemTrayIcon(self._icons[theme.TEXT_3])
@@ -129,7 +130,7 @@ class TrayIcon(QObject):
         if not items:
             return
         new: list[QAction] = []
-        caption = QAction("Пресет", self._menu)
+        caption = QAction(tr("Preset"), self._menu)
         caption.setEnabled(False)
         new.append(caption)
         for preset_id, name, color in items:
@@ -157,12 +158,12 @@ class TrayIcon(QObject):
     def update_state(self, port: Optional[str], config_error: Optional[str]) -> None:
         color, text = status_text(port, config_error)
         self._tray.setIcon(self._icons[color])
-        self._tray.setToolTip(f"Стримдек — {text}"[:127])   # лимит подсказки Windows
+        self._tray.setToolTip(f"{tr('DIY Stream Deck')} — {text}"[:127])   # лимит подсказки Windows
         self._header.set_status(color, text)
         self._error_action.setVisible(config_error is not None)
 
         if config_error and config_error != self._last_error:
-            self.notify("Ошибка в config.json", config_error, QSystemTrayIcon.Warning)
+            self.notify(tr("Error in config.json"), config_error, QSystemTrayIcon.Warning)
         self._last_error = config_error
 
     notifications_enabled = True   # настройка «Уведомления»

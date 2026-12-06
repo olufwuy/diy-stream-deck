@@ -9,6 +9,7 @@ from ctypes import wintypes
 from typing import Callable, Optional
 
 import keys
+from i18n import tr
 
 log = logging.getLogger("launcher")
 
@@ -24,18 +25,28 @@ SEE_MASK_FLAG_NO_UI = 0x400
 COINIT_APARTMENTTHREADED = 0x2
 COINIT_DISABLE_OLE1DDE = 0x4
 
-ERRORS = {
-    2: "файл не найден",
-    3: "путь не найден",
-    5: "нет доступа",
-    8: "не хватает памяти",
-    26: "нарушение совместного доступа",
-    27: "неполная или неверная ассоциация файла",
-    28: "истекло время ожидания",
-    31: "нет программы для открытия",
-    1155: "нет программы для открытия",
-    32: "не найдена библиотека (DLL)",
-}
+
+def _reason(code: int) -> str:
+    """Расшифровка кода ShellExecute (tr() при показе, не при импорте)."""
+    if code == 2:
+        return tr("file not found")
+    if code == 3:
+        return tr("path not found")
+    if code == 5:
+        return tr("access denied")
+    if code == 8:
+        return tr("not enough memory")
+    if code == 26:
+        return tr("sharing violation")
+    if code == 27:
+        return tr("incomplete or invalid file association")
+    if code == 28:
+        return tr("timed out")
+    if code in (31, 1155):
+        return tr("no program to open it with")
+    if code == 32:
+        return tr("library (DLL) not found")
+    return tr("error code {code}", code=code)
 
 
 class _ShellExecuteInfo(ctypes.Structure):
@@ -211,9 +222,11 @@ def _clean(value: str) -> str:
     return expand(value).strip().strip('"').strip()
 
 
-def error_text(code: int, target: str, what: str = "запустить") -> str:
-    reason = ERRORS.get(code, f"код ошибки {code}")
-    return f"Не удалось {what}: {target} ({reason})"
+def error_text(code: int, target: str, what: str = "launch") -> str:
+    """what: "launch" или "open"."""
+    if what == "open":
+        return tr("Could not open: {target} ({reason})", target=target, reason=_reason(code))
+    return tr("Could not launch: {target} ({reason})", target=target, reason=_reason(code))
 
 
 def _work_dir(path: str) -> Optional[str]:
@@ -222,7 +235,7 @@ def _work_dir(path: str) -> Optional[str]:
 
 
 def launch(path: str, args: str = "") -> Optional[str]:
-    """Запустить файл. None — успех, иначе текст ошибки по-русски."""
+    """Запустить файл. None — успех, иначе текст ошибки."""
     path = _clean(path)
     allow_foreground()
     code = shell_execute("open", path, expand(args) if args else None, _work_dir(path))
@@ -238,7 +251,7 @@ def open_target(target: str) -> Optional[str]:
         return _open_folder(target)
     allow_foreground()
     code = shell_execute("open", target, None, None)
-    return None if code == 0 else error_text(code, target, "открыть")
+    return None if code == 0 else error_text(code, target, "open")
 
 
 def _open_folder(target: str) -> Optional[str]:
@@ -258,7 +271,7 @@ def _open_folder(target: str) -> Optional[str]:
     if code != 0:
         code = shell_execute("open", target, None, None)
     if code != 0:
-        return error_text(code, target, "открыть")
+        return error_text(code, target, "open")
     try:
         raise_folder_window(target)
     except Exception:
@@ -285,8 +298,8 @@ def run_async(kind: str, value: str, args: str = "",
     def _work():
         try:
             if not value.strip():
-                error = ("Не указан путь к программе" if kind == "launch"
-                         else "Не указана ссылка или папка")
+                error = (tr("No program path specified") if kind == "launch"
+                         else tr("No link or folder specified"))
             else:
                 error = launch(value, args) if kind == "launch" else open_target(value)
         except Exception as exc:
@@ -296,7 +309,7 @@ def run_async(kind: str, value: str, args: str = "",
             log.error(error)
             if notify:
                 try:
-                    notify("Кнопка не сработала", error)
+                    notify(tr("Button failed"), error)
                 except Exception:
                     log.exception("уведомление не показано")
         else:

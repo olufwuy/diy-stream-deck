@@ -3,9 +3,12 @@
 import os
 import threading
 
+import i18n
 import launcher
 from actions import ActionRunner
 from config import ConfigError, LaunchAction, OpenAction, parse_config
+
+i18n.set_language("ru")      # тексты ошибок сверяются по-русски
 
 
 def cfg(action):

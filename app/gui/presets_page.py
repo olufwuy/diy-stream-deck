@@ -17,6 +17,7 @@ from config import BUTTON_COUNT
 from gui import icons, theme
 from gui.describe import describe
 from gui.preset_ops import PresetOps
+from i18n import tr
 
 CARD_MIN_WIDTH = 220
 GRID_GAP = 14
@@ -133,18 +134,18 @@ class PresetCard(QFrame):
         more.setIcon(icons.icon_from_svg(MORE_SVG, 16))
         more.setIconSize(QSize(16, 16))
         more.setCursor(Qt.PointingHandCursor)
-        more.setToolTip("Действия с пресетом")
+        more.setToolTip(tr("Preset actions"))
 
         def show_menu() -> None:
             menu = _menu(self)
-            menu.addAction("Название и цвет…", lambda: ops.edit(page, preset_id))
-            menu.addAction("Дублировать", lambda: ops.duplicate(preset_id, page))
-            left = menu.addAction("Левее", lambda: ops.move(preset_id, -1, page))
+            menu.addAction(tr("Name and color…"), lambda: ops.edit(page, preset_id))
+            menu.addAction(tr("Duplicate"), lambda: ops.duplicate(preset_id, page))
+            left = menu.addAction(tr("Move left"), lambda: ops.move(preset_id, -1, page))
             left.setEnabled(index > 0)
-            right = menu.addAction("Правее", lambda: ops.move(preset_id, 1, page))
+            right = menu.addAction(tr("Move right"), lambda: ops.move(preset_id, 1, page))
             right.setEnabled(index < total - 1)
             menu.addSeparator()
-            delete = menu.addAction("Удалить…", lambda: ops.delete(page, preset_id))
+            delete = menu.addAction(tr("Delete…"), lambda: ops.delete(page, preset_id))
             delete.setEnabled(total > 1)
             menu.exec(more.mapToGlobal(more.rect().bottomLeft()))
 
@@ -158,7 +159,7 @@ class PresetCard(QFrame):
         title.setToolTip(name)
         head.addWidget(title, 1)
         if active:
-            head.addWidget(_label("Активен", "ActiveChip"))
+            head.addWidget(_label(tr("Active"), "ActiveChip"))
         head.addWidget(more)
 
         buttons = data["presets"].get(preset_id, {})
@@ -166,14 +167,14 @@ class PresetCard(QFrame):
         strips = [v.color or (STRIP_NO_COLOR if v.assigned else STRIP_EMPTY) for v in views]
         assigned = [v for v in views if v.assigned]
         categories = list(dict.fromkeys(v.category for v in assigned if v.category))
-        meta = f"{len(assigned)} из {BUTTON_COUNT} кнопок" + (" · " + ", ".join(categories) if categories else "")
+        meta = tr("{count} of {total} buttons", count=len(assigned), total=BUTTON_COUNT) + (" · " + ", ".join(categories) if categories else "")
 
-        edit = QPushButton("Изменить")
+        edit = QPushButton(tr("Edit"))
         edit.setObjectName("CardButton")
         edit.setCursor(Qt.PointingHandCursor)
-        edit.setToolTip("Открыть кнопки этого пресета (устройство не переключается)")
+        edit.setToolTip(tr("Open the buttons of this preset (the device does not switch)"))
         edit.clicked.connect(lambda: page.edit_requested.emit(preset_id))
-        activate = QPushButton("Включён" if active else "Включить")
+        activate = QPushButton(tr("Active") if active else tr("Activate"))
         activate.setObjectName("ActivateButton")
         activate.setProperty("active", active)
         activate.setEnabled(not active)
@@ -206,7 +207,7 @@ class NewPresetCard(QPushButton):
         layout = QVBoxLayout(self)
         layout.setSpacing(6)
         layout.addStretch()
-        for widget in (icon, _label("Новый пресет", "NewPresetTitle"), _label("пустой или копия текущего", "Caption")):
+        for widget in (icon, _label(tr("New preset"), "NewPresetTitle"), _label(tr("empty or a copy of the current one"), "Caption")):
             widget.setAttribute(Qt.WA_TransparentForMouseEvents)
             if isinstance(widget, QLabel):
                 widget.setAlignment(Qt.AlignCenter)
@@ -257,13 +258,13 @@ class PresetsPage(QWidget):
         header.setObjectName("PageHeader")
         header.setAttribute(Qt.WA_StyledBackground)
         header.setFixedHeight(77)
-        self._new = QPushButton("Новый пресет")
+        self._new = QPushButton(tr("New preset"))
         self._new.setObjectName("PrimaryButton")
         self._new.setCursor(Qt.PointingHandCursor)
         self._new.clicked.connect(lambda: ops.create(self))
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
-        head.addWidget(_label("Пресеты", "PageTitle"))
+        head.addWidget(_label(tr("Presets"), "PageTitle"))
         head.addStretch()
         head.addWidget(self._new)
 
@@ -279,8 +280,8 @@ class PresetsPage(QWidget):
         lp.setContentsMargins(28, 24, 28, 24)
         lp.setSpacing(12)
         lp.addWidget(self._banner)
-        lp.addWidget(_label("Порядок карточек — порядок переключения «Следующий пресет». "
-                            "Менять — в меню ⋯ на карточке.", "Caption", wrap=True))
+        lp.addWidget(_label(tr("Card order is the order of switching with \"Next preset\". "
+                               "Change it in the ⋯ menu on a card."), "Caption", wrap=True))
         lp.addLayout(self._grid)
         lp.addStretch()
         self._scroll = QScrollArea()
@@ -299,18 +300,18 @@ class PresetsPage(QWidget):
         pl.setSpacing(16)
         intro = QVBoxLayout()
         intro.setSpacing(4)
-        intro.addWidget(_label("Как переключать", "PanelTitle"))
-        intro.addWidget(_label("Можно будет включить несколько способов сразу", "Caption"))
+        intro.addWidget(_label(tr("How to switch"), "PanelTitle"))
+        intro.addWidget(_label(tr("Several ways can be enabled at once"), "Caption"))
         pl.addLayout(intro)
-        pl.addWidget(WayCard("Из программы и трея",
-                             "Всегда доступно: вкладки на экране «Кнопки», «Включить» здесь и меню в трее", True))
-        self._device_way = WayCard("Кнопкой на устройстве", "", False)
+        pl.addWidget(WayCard(tr("From the app and tray"),
+                             tr("Always available: the tabs in Buttons, Activate here and the tray menu"), True))
+        self._device_way = WayCard(tr("With a device button"), "", False)
         pl.addWidget(self._device_way)
-        self._hotkey_way = WayCard("Горячей клавишей на ПК", "", False)
+        self._hotkey_way = WayCard(tr("With a hotkey on the PC"), "", False)
         pl.addWidget(self._hotkey_way)
         self.set_hotkeys_enabled(False)
-        pl.addWidget(WayCard("По активной программе",
-                             "Пресет включается сам, когда открыта нужная программа", None, "позже"))
+        pl.addWidget(WayCard(tr("By active program"),
+                             tr("The preset activates itself when the right program is open"), None, tr("later")))
         pl.addStretch()
         panel_scroll = QScrollArea()
         panel_scroll.setObjectName("InspectorScroll")
@@ -333,8 +334,8 @@ class PresetsPage(QWidget):
         layout.addLayout(body, 1)
 
     def set_hotkeys_enabled(self, enabled: bool) -> None:
-        self._hotkey_way.set_state(enabled, "Ctrl+Alt+1, 2, 3… — по порядку карточек. " +
-                                   ("Включено в «Настройках»" if enabled else "Включается в «Настройках»"))
+        self._hotkey_way.set_state(enabled, tr("Ctrl+Alt+1, 2, 3… in card order.") + " " +
+                                   (tr("Enabled in Settings") if enabled else tr("Can be enabled in Settings")))
 
     # --- данные ---
 
@@ -342,7 +343,7 @@ class PresetsPage(QWidget):
         self._data = data
         editable = bool(presets.ids(data)) and not error
         self._new.setEnabled(editable)
-        self._banner.setText("В config.json ошибка — исправьте файл, и пресеты снова можно будет менять."
+        self._banner.setText(tr("config.json has an error. Fix the file and presets can be edited again.")
                              if error else "")
         self._banner.setVisible(bool(error))
 
@@ -351,12 +352,12 @@ class PresetsPage(QWidget):
                  for number, button in buttons.items()
                  if isinstance(button, dict) and button.get("action") == "preset"]
         if found:
-            where = ", ".join(f"«{presets.title(data, pid)}» — кнопка {number}" for pid, number in found[:3])
-            more = f" и ещё {len(found) - 3}" if len(found) > 3 else ""
-            self._device_way.set_state(True, f"Назначено: {where}{more}")
+            where = ", ".join(tr("\"{name}\", button {number}", name=presets.title(data, pid), number=number) for pid, number in found[:3])
+            more = tr(" and {count} more", count=len(found) - 3) if len(found) > 3 else ""
+            self._device_way.set_state(True, tr("Assigned: {where}{more}", where=where, more=more))
         else:
-            self._device_way.set_state(False, "Назначьте кнопке действие «Следующий пресет» или "
-                                              "«Переключить на пресет» (раздел «Система»)")
+            self._device_way.set_state(False, tr("Give a button the \"Next preset\" or \"Switch to preset\" action "
+                                                 "(System section)"))
 
         for card in self._cards:
             card.hide()

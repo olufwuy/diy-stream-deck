@@ -10,6 +10,7 @@ import launcher
 from audio import AudioController
 from config import (AudioAction, ConfigStore, KeyAction, LaunchAction, MacroAction, MacroStep, MediaAction,
                     ObsAction, OpenAction, PresetAction, TextAction)
+from i18n import tr
 from media import MediaController
 from obs import ObsController
 
@@ -139,7 +140,8 @@ class ActionRunner:
             return True
         self._armed_at = now
         if self._notify:
-            self._notify("Стрим: нажмите ещё раз", f"Подтвердите в течение {CONFIRM_SECONDS:.0f} секунд")
+            self._notify(tr("Stream: press again"),
+                         tr("Confirm within {seconds} seconds", seconds=f"{CONFIRM_SECONDS:.0f}"))
         return False
 
     def release_all(self) -> None:

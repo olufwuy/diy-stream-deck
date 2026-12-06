@@ -28,54 +28,87 @@ import obs
 import presets as preset_logic
 from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
-from gui.action_catalog import MEDIA_KEYS, build_button, current_action_id
+from gui.action_catalog import build_button, current_action_id, media_keys
 from gui.action_picker import ActionPicker
-from gui.describe import (AUDIO_COMMAND_TITLES, ICON_TITLES, MEDIA_COMMAND_TITLES, ButtonView, describe,
+from gui.describe import (ButtonView, audio_command_titles, describe, icon_titles, media_command_titles,
                           preset_color, preset_title)
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 from gui.key_recorder import KeyRecorder
 from gui.preset_ops import PresetOps
 from gui.widgets import ComboBox, SpinBox, Swatch
+from i18n import tr
 
 log = logging.getLogger("gui")
 
 INSPECTOR_WIDTH = 360
 TYPING_SAVE_MS = 500          # сохранить текст через столько после последнего символа
 
-RECORD_TEXT = "  Записать"   # пробелы — отступ от красной точки
+
+
+def record_text() -> str:
+    return "  " + tr("Record")   # пробелы — отступ от красной точки
+
+
 RECORD_AFTER_PICK = ("key_single", "key_combo")   # после выбора этих действий сразу включаем запись
 
 VOLUME_COMMANDS = ("volume_up", "volume_down")
-APP_NOTES = {
-    "media": "Часть имени медиасессии: spotify, chrome, comet…",
-    "audio": "Часть имени exe: spotify, chrome, discord…",
-}
-# Меню «Запущенные»: (пока ищем, ничего не нашли, подсказка кнопки)
-SESSION_TEXTS = {
-    "media": ("Ищу плееры…", "Нет запущенных плееров — включите музыку",
-              "Выбрать из плееров, которые сейчас открыты в Windows"),
-    "audio": ("Ищу программы…", "Нет программ со звуком — включите звук в нужной",
-              "Выбрать из программ, которые сейчас есть в микшере громкости"),
-    "obs": ("Спрашиваю OBS…", "В OBS ничего не найдено", "Выбрать из списка запущенного OBS"),
-}
-# Поле с именем у действий OBS: (название, пояснение)
-OBS_FIELDS = {
-    "scene": ("Сцена", "Имя сцены в точности как в OBS — проще выбрать из списка."),
-    "source_mute": ("Источник звука", "Имя источника в точности как в OBS — проще выбрать из списка."),
-}
-# Действия без настроек — только пояснение: (заголовок, текст)
-PROGRAM_FILTER = "Программы (*.exe *.lnk *.bat *.cmd);;Все файлы (*)"
-ALL_FILES_FILTER = "Все файлы (*)"
-PATH_EMPTY = "Укажите программу или файл"
-TARGET_EMPTY = "Укажите ссылку, папку или файл"
-ENV_NOTE = "Можно использовать %USERPROFILE%, %APPDATA% и другие переменные Windows."
-INFO_NOTES = {
-    ("audio", "mic_mute"): ("Устройство ввода", "Микрофон Windows по умолчанию. О новом состоянии скажет "
-                            "уведомление (если уведомления включены в «Настройках»)."),
-    ("obs", "stream"): ("OBS", "Начинает или останавливает стрим. Двойное нажатие отключается в «Настройках», "
-                        "подключение к OBS — в «Интеграциях»."),
-    ("obs", "record"): ("OBS", "Начинает или останавливает запись. Подключение к OBS — в «Интеграциях»."),
-}
+
+
+def app_notes() -> dict[str, str]:
+    return {
+        "media": tr("Part of the media session name: spotify, chrome, comet..."),
+        "audio": tr("Part of the exe name: spotify, chrome, discord..."),
+    }
+
+
+def session_texts() -> dict[str, tuple[str, str, str]]:
+    """Меню «Запущенные»: (пока ищем, ничего не нашли, подсказка кнопки)."""
+    return {
+        "media": (tr("Looking for players..."), tr("No players running - start some music"),
+                  tr("Pick from the players currently open in Windows")),
+        "audio": (tr("Looking for programs..."), tr("No programs with sound - play sound in the one you need"),
+                  tr("Pick from the programs currently in the volume mixer")),
+        "obs": (tr("Asking OBS..."), tr("Nothing found in OBS"), tr("Pick from the list of what is running in OBS")),
+    }
+
+
+def obs_fields() -> dict[str, tuple[str, str]]:
+    """Поле с именем у действий OBS: (название, пояснение)."""
+    return {
+        "scene": (tr("Scene"), tr("The scene name exactly as in OBS - easier to pick from the list.")),
+        "source_mute": (tr("Audio source"), tr("The source name exactly as in OBS - easier to pick from the list.")),
+    }
+
+
+def program_filter() -> str:
+    return tr("Programs (*.exe *.lnk *.bat *.cmd);;All files (*)")
+
+
+def all_files_filter() -> str:
+    return tr("All files (*)")
+
+
+def path_empty() -> str:
+    return tr("Specify a program or file")
+
+
+def target_empty() -> str:
+    return tr("Specify a link, folder or file")
+
+
+def env_note() -> str:
+    return tr("You can use %USERPROFILE%, %APPDATA% and other Windows variables.")
+
+
+def info_notes() -> dict[tuple[str, str], tuple[str, str]]:
+    """Действия без настроек — только пояснение: (заголовок, текст)."""
+    return {
+        ("audio", "mic_mute"): (tr("Input device"), tr("The default Windows microphone. A notification tells the new "
+                                                       "state (if notifications are enabled in Settings).")),
+        ("obs", "stream"): (tr("OBS"), tr("Starts or stops the stream. The double-press confirmation is turned off in "
+                                          "Settings, the OBS connection is set up in Integrations.")),
+        ("obs", "record"): (tr("OBS"), tr("Starts or stops recording. The OBS connection is set up in Integrations.")),
+    }
 
 
 def _has_app(view: ButtonView) -> bool:
@@ -85,10 +118,12 @@ def _has_app(view: ButtonView) -> bool:
     return view.kind == "media" or (view.kind == "audio" and view.command != "mic_mute")
 
 
-MODE_NOTES = {
-    "event": "Устройство сообщает о нажатии, действие выполняет программа на ПК.",
-    "key": "Комбинация записывается в устройство: работает без программы, в играх и окнах администратора.",
-}
+def mode_notes() -> dict[str, str]:
+    return {
+        "event": tr("The device reports the press, the program on the PC performs the action."),
+        "key": tr("The combination is written to the device: it works without the program, in games and in "
+                  "administrator windows."),
+    }
 
 CHECK_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">'
              f'<path d="m3 8.5 3 3 7-7" fill="none" stroke="{theme.OK}" stroke-width="1.8"/></svg>')
@@ -201,7 +236,7 @@ class Inspector(QWidget):
         self._clear_button.setObjectName("IconButton")
         self._clear_button.setIcon(icons.icon("trash", 16))
         self._clear_button.setIconSize(QSize(16, 16))
-        self._clear_button.setToolTip("Очистить кнопку")
+        self._clear_button.setToolTip(tr("Clear button"))
         self._clear_button.setCursor(Qt.PointingHandCursor)
         self._clear_button.clicked.connect(self.clear_requested.emit)
 
@@ -210,21 +245,21 @@ class Inspector(QWidget):
 
         # --- подпись и иконка ---
         self._label_edit = QLineEdit()
-        self._label_edit.setPlaceholderText("Подпись на плитке")
+        self._label_edit.setPlaceholderText(tr("Label on the tile"))
         self._label_edit.textEdited.connect(self.label_edited.emit)
         self._label_edit.editingFinished.connect(self.typing_finished.emit)
 
         self._icon_combo = ComboBox()
         self._icon_combo.setIconSize(QSize(18, 18))
-        self._icon_combo.addItem("Авто — по действию", "")
-        for name, title in ICON_TITLES.items():
+        self._icon_combo.addItem(tr("Auto - by action"), "")
+        for name, title in icon_titles().items():
             self._icon_combo.addItem(QIcon(icons.render_svg(icons.TILE_ICONS[name], 18, theme.TEXT)), title, name)
         self._icon_combo.activated.connect(lambda i: self.icon_chosen.emit(self._icon_combo.itemData(i)))
 
         # --- действие ---
         self._chip = _label(name="Chip")
         self._action = _label(name="ActionTitle", wrap=True)
-        self._change = QPushButton("Изменить")
+        self._change = QPushButton(tr("Change"))
         self._change.setObjectName("LinkButton")
         self._change.setCursor(Qt.PointingHandCursor)
         self._change.clicked.connect(self.change_requested.emit)
@@ -241,15 +276,15 @@ class Inspector(QWidget):
         self._keycaps = QHBoxLayout()
         self._keycaps.setSpacing(6)
         self._recorder = KeyRecorder(self)
-        self._record = QPushButton(RECORD_TEXT)
+        self._record = QPushButton(record_text())
         self._record.setObjectName("RecordButton")
         self._record.setIcon(QIcon(_dot(theme.ERROR, 7)))
         self._record.setIconSize(QSize(7, 7))
         self._record.setCursor(Qt.PointingHandCursor)
-        self._record.setToolTip("Нажмите и затем нужную клавишу или комбинацию. Esc — отмена.")
+        self._record.setToolTip(tr("Click, then press the key or combination you need. Esc cancels."))
         self._record.clicked.connect(self._toggle_recording)
         self._recorder.active_changed.connect(self._on_recording_changed)
-        self._recorder.preview.connect(lambda text: self._record.setText(text or "Нажмите…"))
+        self._recorder.preview.connect(lambda text: self._record.setText(text or tr("Press...")))
         self._recorder.recorded.connect(self._on_recorded)
         keycaps_row = QHBoxLayout()
         keycaps_row.setSpacing(8)
@@ -257,11 +292,11 @@ class Inspector(QWidget):
         keycaps_row.addWidget(self._record, 0, Qt.AlignVCenter)
 
         self._media_key_combo = ComboBox()
-        for name, title in MEDIA_KEYS:
+        for name, title in media_keys():
             self._media_key_combo.addItem(title, name)
         self._media_key_combo.activated.connect(
             lambda i: self.keys_recorded.emit(self._media_key_combo.itemData(i)))
-        self._media_key_box = self._boxed("Медиаклавиша", self._media_key_combo)
+        self._media_key_box = self._boxed(tr("Media key"), self._media_key_combo)
         self._keys_edit = QLineEdit()
         self._keys_edit.setObjectName("MonoEdit")
         self._keys_edit.setPlaceholderText("ctrl+shift+m")
@@ -275,8 +310,8 @@ class Inspector(QWidget):
         kp.setSpacing(18)
         kp.addLayout(keycaps_row)
         kp.addWidget(self._media_key_box)
-        kp.addLayout(self._field("Клавиши", self._keys_edit, self._keys_error, _label(
-            "Или вручную: ctrl+shift+m, f13, volume_mute… Alt+Tab и Win+… — только так.",
+        kp.addLayout(self._field(tr("Keys"), self._keys_edit, self._keys_error, _label(
+            tr("Or type manually: ctrl+shift+m, f13, volume_mute... Alt+Tab and Win+... only this way."),
             "Note", wrap=True)))
 
         # параметры медиа
@@ -285,7 +320,7 @@ class Inspector(QWidget):
         self._app_edit.textEdited.connect(self._on_app_edited)
         self._app_edit.editingFinished.connect(self.typing_finished.emit)
         self._app_error = _label(name="FieldError", wrap=True)
-        self._sessions_button = QPushButton("Запущенные")
+        self._sessions_button = QPushButton(tr("Running"))
         self._sessions_button.setObjectName("DialogButton")
         self._sessions_button.setCursor(Qt.PointingHandCursor)
         self._sessions_button.clicked.connect(self._ask_sessions)
@@ -299,27 +334,27 @@ class Inspector(QWidget):
         self._preset_combo = ComboBox()
         self._preset_combo.activated.connect(
             lambda i: self.preset_target_chosen.emit(self._preset_combo.itemData(i)))
-        self._preset_combo_box = self._boxed("Пресет", self._preset_combo)
+        self._preset_combo_box = self._boxed(tr("Preset"), self._preset_combo)
         self._preset_note = _label(name="Note", wrap=True)
         # параметры «текстовый макрос»
         self._text_edit = QPlainTextEdit()
         self._text_edit.setObjectName("TextMacroEdit")
-        self._text_edit.setPlaceholderText("Текст, который напечатает кнопка")
+        self._text_edit.setPlaceholderText(tr("The text the button will type"))
         self._text_edit.setFixedHeight(110)
         self._text_edit.setTabChangesFocus(True)
         self._text_edit.textChanged.connect(self._on_text_changed)
-        self._text_error = _label("Введите текст", "FieldError")
+        self._text_error = _label(tr("Enter some text"), "FieldError")
         self._text_error.hide()
-        text_note = _label("Печатается как с клавиатуры, в любой раскладке; Enter — новая строка.", "Note", wrap=True)
+        text_note = _label(tr("Typed like from a keyboard, in any layout; Enter adds a new line."), "Note", wrap=True)
         text_note.setMinimumHeight(text_note.heightForWidth(INSPECTOR_WIDTH - 50))
-        self._text_panel = self._boxed("Текст", self._text_edit, self._text_error, text_note)
+        self._text_panel = self._boxed(tr("Text"), self._text_edit, self._text_error, text_note)
         self._text_typing = False      # меняем поле сами — не считать это правкой
         self._text_invalid = False     # человек стёр весь текст — такое не сохраняем
 
         # параметры «макрос»
         self._macro_combo = ComboBox()
         self._macro_combo.activated.connect(lambda i: self.macro_chosen.emit(self._macro_combo.itemData(i)))
-        open_macro = QPushButton("Открыть в «Макросах»")
+        open_macro = QPushButton(tr("Open in Macros"))
         open_macro.setObjectName("LinkButton")
         open_macro.setCursor(Qt.PointingHandCursor)
         open_macro.clicked.connect(lambda: self.open_macro_requested.emit(self._view.macro))
@@ -327,7 +362,7 @@ class Inspector(QWidget):
         macro_row = QHBoxLayout()
         macro_row.addWidget(self._macro_steps, 1)
         macro_row.addWidget(open_macro, 0, Qt.AlignTop)
-        self._macro_panel = self._boxed("Макрос", self._macro_combo, macro_row)
+        self._macro_panel = self._boxed(tr("Macro"), self._macro_combo, macro_row)
         self._macro_summaries: dict[str, str] = {}
 
         self._preset_panel = QWidget()
@@ -344,10 +379,10 @@ class Inspector(QWidget):
         mp.setContentsMargins(0, 0, 0, 0)
         mp.setSpacing(18)
         self._app_note = _label(name="Note", wrap=True)
-        app_field = self._field("Приложение", app_row, self._app_error, self._app_note)
+        app_field = self._field(tr("App"), app_row, self._app_error, self._app_note)
         self._app_title = app_field.itemAt(0).widget()
         mp.addLayout(app_field)
-        self._command_box = self._boxed("Команда", self._command_combo)
+        self._command_box = self._boxed(tr("Command"), self._command_combo)
         mp.addWidget(self._command_box)
         self._step_spin = SpinBox()
         self._step_spin.setRange(1, 100)
@@ -357,7 +392,7 @@ class Inspector(QWidget):
         step_row = QHBoxLayout()
         step_row.addWidget(self._step_spin)
         step_row.addStretch()
-        self._step_box = self._boxed("Шаг за одно нажатие", step_row)
+        self._step_box = self._boxed(tr("Step per press"), step_row)
         mp.addWidget(self._step_box)
 
         # параметры «запустить программу»
@@ -366,7 +401,7 @@ class Inspector(QWidget):
         self._path_edit.textEdited.connect(self._on_path_edited)
         self._path_edit.editingFinished.connect(self.typing_finished.emit)
         self._path_error = _label(name="FieldError", wrap=True)
-        self._path_browse = QPushButton("Обзор…")
+        self._path_browse = QPushButton(tr("Browse..."))
         self._path_browse.setObjectName("DialogButton")
         self._path_browse.setCursor(Qt.PointingHandCursor)
         self._path_browse.clicked.connect(self._browse_program)
@@ -382,18 +417,18 @@ class Inspector(QWidget):
         lp = QVBoxLayout(self._launch_panel)
         lp.setContentsMargins(0, 0, 0, 0)
         lp.setSpacing(18)
-        lp.addLayout(self._field("Программа или файл", path_row, self._path_error, _label(
-            ENV_NOTE, "Note", wrap=True)))
-        lp.addWidget(self._boxed("Аргументы (необязательно)", self._args_edit))
+        lp.addLayout(self._field(tr("Program or file"), path_row, self._path_error, _label(
+            env_note(), "Note", wrap=True)))
+        lp.addWidget(self._boxed(tr("Arguments (optional)"), self._args_edit))
 
         # параметры «открыть ссылку или папку»
         self._target_edit = QLineEdit()
-        self._target_edit.setPlaceholderText(r"https://… или C:\папка")
+        self._target_edit.setPlaceholderText(tr("https://... or C:\\folder"))
         self._target_edit.textEdited.connect(self._on_target_edited)
         self._target_edit.editingFinished.connect(self.typing_finished.emit)
         self._target_error = _label(name="FieldError", wrap=True)
-        self._folder_browse = QPushButton("Папка…")
-        self._file_browse = QPushButton("Файл…")
+        self._folder_browse = QPushButton(tr("Folder..."))
+        self._file_browse = QPushButton(tr("File..."))
         for button, slot in ((self._folder_browse, self._browse_folder), (self._file_browse, self._browse_file)):
             button.setObjectName("DialogButton")
             button.setCursor(Qt.PointingHandCursor)
@@ -407,8 +442,8 @@ class Inspector(QWidget):
         op = QVBoxLayout(self._open_panel)
         op.setContentsMargins(0, 0, 0, 0)
         op.setSpacing(8)
-        op.addLayout(self._field("Ссылка, папка или файл", self._target_edit, self._target_error, browse_row,
-                                 _label(ENV_NOTE, "Note", wrap=True)))
+        op.addLayout(self._field(tr("Link, folder or file"), self._target_edit, self._target_error, browse_row,
+                                 _label(env_note(), "Note", wrap=True)))
 
         # действия без настроек — только пояснение (INFO_NOTES)
         self._info_note = _label(name="Note", wrap=True)
@@ -421,16 +456,16 @@ class Inspector(QWidget):
         seg = QHBoxLayout(segmented)
         seg.setContentsMargins(4, 4, 4, 4)
         seg.setSpacing(4)
-        self._seg_key = QPushButton("Устройство")
-        self._seg_event = QPushButton("Программа")
+        self._seg_key = QPushButton(tr("Device"))
+        self._seg_event = QPushButton(tr("Program"))
         for button in (self._seg_key, self._seg_event):
             button.setObjectName("Segment")
             button.setCheckable(True)
             button.setEnabled(False)
             seg.addWidget(button)
-        self._seg_key.setToolTip("Появится, когда прошивка научится сама нажимать клавиши (HID)")
+        self._seg_key.setToolTip(tr("Coming when the firmware can press keys by itself (HID)"))
         self._mode_note = _label(name="Note", wrap=True)
-        self._mode_box = self._boxed("Кто выполняет", segmented, self._mode_note)
+        self._mode_box = self._boxed(tr("Performed by"), segmented, self._mode_note)
 
         # --- подсветка ---
         swatches = QHBoxLayout()
@@ -441,12 +476,13 @@ class Inspector(QWidget):
             swatches.addWidget(swatch)
         swatches.addStretch()
         self._light_note = _label(name="Note", wrap=True)
-        self._light_box = self._boxed("Подсветка", swatches, self._light_note)
+        self._light_box = self._boxed(tr("Backlight"), swatches, self._light_note)
 
-        self._run = QPushButton("Выполнить сейчас")
+        self._run = QPushButton(tr("Run now"))
         self._run.setObjectName("SecondaryButton")
         self._run.setCursor(Qt.PointingHandCursor)
-        self._run.setToolTip("Как нажатие на устройстве. Клавиши уйдут в активное окно — сейчас это окно настройки.")
+        self._run.setToolTip(tr("Like a press on the device. Keys go to the active window - right now that is the "
+                                "settings window."))
         self._run.clicked.connect(self.run_requested.emit)
 
         # --- раскладка панели ---
@@ -459,8 +495,8 @@ class Inspector(QWidget):
         head.addLayout(head_text, 1)
         head.addWidget(self._clear_button, 0, Qt.AlignTop)
 
-        self._label_box = self._boxed("Подпись", self._label_edit)
-        self._icon_box = self._boxed("Иконка", self._icon_combo)
+        self._label_box = self._boxed(tr("Label"), self._label_edit)
+        self._icon_box = self._boxed(tr("Icon"), self._icon_combo)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
@@ -469,7 +505,7 @@ class Inspector(QWidget):
         layout.addWidget(self._banner)
         layout.addWidget(self._label_box)
         layout.addWidget(self._icon_box)
-        layout.addLayout(self._field("Действие", action_card))
+        layout.addLayout(self._field(tr("Action"), action_card))
         layout.addWidget(self._keys_panel)
         layout.addWidget(self._media_panel)
         layout.addWidget(self._info_panel)
@@ -520,7 +556,7 @@ class Inspector(QWidget):
         self._view = view
         assigned = view.assigned
 
-        self._caption.setText(f"Кнопка {view.number}")
+        self._caption.setText(tr("Button {n}", n=view.number))
         self._title.setText(view.title)
         self._clear_button.setVisible(assigned)
 
@@ -531,8 +567,8 @@ class Inspector(QWidget):
 
         self._chip.setText(view.category or "—")
         self._chip.setVisible(assigned)
-        self._action.setText(view.action if assigned else "Не назначена")
-        self._change.setText("Изменить" if assigned else "Назначить")
+        self._action.setText(view.action if assigned else tr("Not assigned"))
+        self._change.setText(tr("Change") if assigned else tr("Assign"))
 
         self._keys_panel.setVisible(view.kind == "key")
         if view.kind == "key":
@@ -541,7 +577,7 @@ class Inspector(QWidget):
                 _set_text(self._keys_edit, view.keys)
                 self._show_keys_error(None)
             self._show_keycaps(view.keycaps)
-            is_media_key = view.action == "Медиаклавиша"
+            is_media_key = view.is_media_key
             self._media_key_box.setVisible(is_media_key)
             if is_media_key:
                 index = self._media_key_combo.findData(view.keys.strip().lower())
@@ -550,7 +586,7 @@ class Inspector(QWidget):
         self._media_panel.setVisible(_has_app(view))
         if _has_app(view):
             self._show_app_panel(view, changed_button)
-        info = INFO_NOTES.get((view.kind, view.command))
+        info = info_notes().get((view.kind, view.command))
         self._info_panel.setVisible(info is not None)
         if info:
             self._info_title.setText(info[0])
@@ -562,13 +598,13 @@ class Inspector(QWidget):
             if changed_button or not self._path_edit.property("invalid"):
                 if self._path_edit.text().strip() != view.path:    # пробел на краю не трогаем: прыгнет курсор
                     self._path_edit.setText(view.path)
-                self._show_path_error(None if view.path.strip() else PATH_EMPTY)
+                self._show_path_error(None if view.path.strip() else path_empty())
             _set_text(self._args_edit, view.args)
         self._open_panel.setVisible(view.kind == "open")
         if view.kind == "open" and (changed_button or not self._target_edit.property("invalid")):
             if self._target_edit.text().strip() != view.target:
                 self._target_edit.setText(view.target)
-            self._show_target_error(None if view.target.strip() else TARGET_EMPTY)
+            self._show_target_error(None if view.target.strip() else target_empty())
 
         self._text_panel.setVisible(view.kind == "text")
         # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
@@ -592,22 +628,22 @@ class Inspector(QWidget):
             self._preset_combo_box.setVisible(not is_step)
             if not is_step:
                 self._preset_combo.setCurrentIndex(max(0, self._preset_combo.findData(view.preset_target)))
-            self._preset_note.setText("По кругу, в порядке карточек в «Пресетах»." if is_step
-                                      else "Нажатие включает этот пресет на устройстве.")
+            self._preset_note.setText(tr("In a loop, in the order of the cards in Presets.") if is_step
+                                      else tr("Pressing it switches the device to this preset."))
             # перенос строк во вложенном контейнере Qt не учитывает — задаём высоту сами
             self._preset_note.setMinimumHeight(self._preset_note.heightForWidth(INSPECTOR_WIDTH - 50))
 
         self._seg_key.setChecked(view.mode == "key")
         self._seg_event.setChecked(view.mode != "key")
-        self._mode_note.setText(MODE_NOTES[view.mode])
+        self._mode_note.setText(mode_notes()[view.mode])
         self._mode_box.setVisible(assigned)
 
         for swatch in self._swatches:
             swatch.checked = swatch.color == view.color
             swatch.update()
         self._light_note.setText(
-            "Цвет полоски на плитке. Повторный клик — убрать." if view.color
-            else "Не задан — выберите цвет полоски на плитке.")
+            tr("The color of the stripe on the tile. Click again to remove it.") if view.color
+            else tr("Not set - pick a color for the stripe on the tile."))
         self._light_box.setVisible(assigned)
 
         self._run.setEnabled(assigned and self._run_allowed)
@@ -617,22 +653,22 @@ class Inspector(QWidget):
         if changed_button or not self._app_edit.property("invalid"):
             _set_text(self._app_edit, view.app)
             self._show_app_error(None)
-        title, note = OBS_FIELDS[view.command] if view.kind == "obs" else ("Приложение", APP_NOTES[view.kind])
+        title, note = obs_fields()[view.command] if view.kind == "obs" else (tr("App"), app_notes()[view.kind])
         self._app_title.setText(title)
         self._app_note.setText(note)
         self._app_note.setMinimumHeight(self._app_note.heightForWidth(INSPECTOR_WIDTH - 50))
         self._app_edit.setPlaceholderText(title if view.kind == "obs" else "spotify")
-        self._sessions_button.setText("Из OBS" if view.kind == "obs" else "Запущенные")
-        self._sessions_button.setToolTip(SESSION_TEXTS[view.kind][2])
+        self._sessions_button.setText(tr("From OBS") if view.kind == "obs" else tr("Running"))
+        self._sessions_button.setToolTip(session_texts()[view.kind][2])
         is_volume = view.kind == "audio" and view.command in VOLUME_COMMANDS
         if view.kind == "obs":
             self._command_box.hide()
             self._step_box.hide()
             return
         if view.kind == "media":
-            commands, titles, caption = MEDIA_COMMANDS, MEDIA_COMMAND_TITLES, True
+            commands, titles, caption = MEDIA_COMMANDS, media_command_titles(), True
         else:
-            commands, titles, caption = VOLUME_COMMANDS, AUDIO_COMMAND_TITLES, is_volume
+            commands, titles, caption = VOLUME_COMMANDS, audio_command_titles(), is_volume
         if self._command_combo.findData(commands[0]) < 0:
             self._command_combo.clear()
             for command in commands:
@@ -728,7 +764,7 @@ class Inspector(QWidget):
 
     def _on_app_edited(self, text: str) -> None:
         if not text.strip():
-            self._show_app_error("Укажите название" if self._view.kind == "obs" else "Укажите приложение")
+            self._show_app_error(tr("Specify a name") if self._view.kind == "obs" else tr("Specify an app"))
             return
         self._show_app_error(None)
         self.app_edited.emit(text)
@@ -745,20 +781,20 @@ class Inspector(QWidget):
 
     def _on_path_edited(self, text: str) -> None:
         if not text.strip():
-            self._show_path_error(PATH_EMPTY)
+            self._show_path_error(path_empty())
             return
         self._show_path_error(None)
         self.path_edited.emit(text.strip())
 
     def _on_target_edited(self, text: str) -> None:
         if not text.strip():
-            self._show_target_error(TARGET_EMPTY)
+            self._show_target_error(target_empty())
             return
         self._show_target_error(None)
         self.target_edited.emit(text.strip())
 
     def _browse_program(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Программа или файл", self._path_edit.text(), PROGRAM_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("Program or file"), self._path_edit.text(), program_filter())
         if path:
             path = os.path.normpath(path)
             _set_text(self._path_edit, path)
@@ -766,11 +802,11 @@ class Inspector(QWidget):
             self.typing_finished.emit()
 
     def _browse_folder(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "Папка", self._target_edit.text())
+        path = QFileDialog.getExistingDirectory(self, tr("Folder"), self._target_edit.text())
         self._pick_target(path)
 
     def _browse_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Файл", self._target_edit.text(), ALL_FILES_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self, tr("File"), self._target_edit.text(), all_files_filter())
         self._pick_target(path)
 
     def _pick_target(self, path: str) -> None:
@@ -799,7 +835,7 @@ class Inspector(QWidget):
         self._record.setProperty("recording", active)
         self._record.style().unpolish(self._record)
         self._record.style().polish(self._record)
-        self._record.setText("Нажмите…" if active else RECORD_TEXT)
+        self._record.setText(tr("Press...") if active else record_text())
 
     def _on_recorded(self, text: str) -> None:
         _set_text(self._keys_edit, text)
@@ -810,7 +846,7 @@ class Inspector(QWidget):
 
     def _ask_sessions(self) -> None:
         menu = _menu(self)
-        menu.addAction(SESSION_TEXTS[self._view.kind][0]).setEnabled(False)
+        menu.addAction(session_texts()[self._view.kind][0]).setEnabled(False)
         self._sessions_menu = menu
         self._sessions_kind = self._view.kind
         menu.popup(self._sessions_button.mapToGlobal(self._sessions_button.rect().bottomLeft()))
@@ -822,9 +858,9 @@ class Inspector(QWidget):
             return
         menu.clear()
         if sessions is None:
-            menu.addAction("Не удалось получить список — см. лог").setEnabled(False)
+            menu.addAction(tr("Could not get the list - see the log")).setEnabled(False)
         elif not sessions:
-            menu.addAction(SESSION_TEXTS[self._sessions_kind][1]).setEnabled(False)
+            menu.addAction(session_texts()[self._sessions_kind][1]).setEnabled(False)
         # Только название приложения; несколько сессий одного приложения (вкладки браузера) — одной строкой.
         seen: set[str] = set()
         for session in sessions or []:
@@ -908,7 +944,7 @@ class ButtonsPage(QWidget):
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
         head.setSpacing(16)
-        head.addWidget(_label("Кнопки", "PageTitle"))
+        head.addWidget(_label(tr("Buttons"), "PageTitle"))
         head.addWidget(self._tabs_box)
         head.addStretch()
         status = QHBoxLayout()
@@ -923,10 +959,10 @@ class ButtonsPage(QWidget):
         cap.setContentsMargins(0, 0, 0, 0)
         self._preset_caption = _label(name="SectionCaption", wrap=True)   # в узком окне — в две строки
         self._device_caption = _label(name="SectionCaption")
-        self._activate_link = QPushButton("Включить этот пресет")
+        self._activate_link = QPushButton(tr("Enable this preset"))
         self._activate_link.setObjectName("LinkButton")
         self._activate_link.setCursor(Qt.PointingHandCursor)
-        self._activate_link.setToolTip("Сделать пресет активным на устройстве")
+        self._activate_link.setToolTip(tr("Make the preset active on the device"))
         self._activate_link.clicked.connect(self._activate_viewed)
         cap.addWidget(self._preset_caption, 1)
         cap.addWidget(self._device_caption, 0, Qt.AlignTop)
@@ -934,7 +970,8 @@ class ButtonsPage(QWidget):
 
         self.grid = DeviceGrid()
         self.grid.selected.connect(self._select)
-        hint = _label("Нажмите плитку, чтобы настроить · нажатия на устройстве подсвечивают плитку", "Hint", wrap=True)
+        hint = _label(tr("Click a tile to configure it · presses on the device light up the tile"), "Hint",
+                      wrap=True)
 
         section = QVBoxLayout()
         section.setContentsMargins(28, 40, 28, 40)
@@ -1032,14 +1069,14 @@ class ButtonsPage(QWidget):
         self._update_device_state()
 
         editable = bool(self._active) and not error
-        reason = ("В config.json ошибка — исправьте файл, и здесь снова можно будет редактировать. "
-                  "Кнопки пока работают по прежней версии." if error else "")
+        reason = (tr("config.json has an error - fix the file and editing will work here again. "
+                    "The buttons keep working with the previous version.") if error else "")
         self.inspector.set_editable(editable, reason)
         if error:
-            self._set_status("warn", "Ошибка в config.json — работают прежние настройки" if presets
-                             else "Ошибка в config.json", error)
+            self._set_status("warn", tr("config.json has an error - the previous settings are in use") if presets
+                             else tr("config.json has an error"), error)
         elif self._status_text.text() == "" or self._status_kind == "warn":
-            self._set_status("ok", "Работает по config.json")
+            self._set_status("ok", tr("Running from config.json"))
 
     def set_connected(self, connected: bool) -> None:
         self._connected = connected
@@ -1104,7 +1141,7 @@ class ButtonsPage(QWidget):
         if not self._active or self._error:
             return
         view = self._views[self._selected - 1]
-        subtitle = f"Кнопка {view.number} · пресет «{preset_title(self._data, self._active)}»"
+        subtitle = tr("Button {n} · preset \"{name}\"", n=view.number, name=preset_title(self._data, self._active))
         picker = ActionPicker(self, subtitle, current_action_id(view))
         if picker.exec() and picker.chosen:
             self._apply_action(picker.chosen)
@@ -1154,11 +1191,12 @@ class ButtonsPage(QWidget):
 
     def _confirm_clear(self) -> None:
         view = self._views[self._selected - 1]
-        box = QMessageBox(QMessageBox.Question, "Очистить кнопку",
-                          f"Убрать действие, подпись и цвет у кнопки {view.number} «{view.title}»?",
+        box = QMessageBox(QMessageBox.Question, tr("Clear button"),
+                          tr("Remove the action, label and color of button {n} \"{title}\"?",
+                             n=view.number, title=view.title),
                           QMessageBox.Yes | QMessageBox.Cancel, self)
-        box.button(QMessageBox.Yes).setText("Очистить")
-        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.button(QMessageBox.Yes).setText(tr("Clear"))
+        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(QMessageBox.Cancel)
         if box.exec() == QMessageBox.Yes:
             self._clear_selected()
@@ -1169,12 +1207,12 @@ class ButtonsPage(QWidget):
             self._save_config(self._data)
         except ConfigError as exc:   # не должно случаться: поля проверяются до сохранения
             log.error("Не сохранил config.json: %s", exc)
-            self._set_status("error", "Не сохранено: ошибка в настройке", str(exc))
+            self._set_status("error", tr("Not saved: invalid setting"), str(exc))
         except OSError as exc:
             log.error("Не удалось записать config.json: %s", exc)
-            self._set_status("error", "Не удалось записать config.json", str(exc))
+            self._set_status("error", tr("Could not write config.json"), str(exc))
         else:
-            self._set_status("ok", "Сохранено в config.json")
+            self._set_status("ok", tr("Saved to config.json"))
 
     # --- показ ---
 
@@ -1197,10 +1235,11 @@ class ButtonsPage(QWidget):
         self.inspector.show_button(self._views[self._selected - 1])
         if self._active:
             assigned = sum(v.assigned for v in self._views)
-            self._preset_caption.setText(f"Пресет «{preset_title(self._data, self._active)}» · "
-                                         f"назначено {assigned} из {BUTTON_COUNT}")
+            self._preset_caption.setText(tr("Preset \"{name}\" · {assigned} of {total} assigned",
+                                            name=preset_title(self._data, self._active),
+                                            assigned=assigned, total=BUTTON_COUNT))
         else:
-            self._preset_caption.setText("Конфиг не загружен")
+            self._preset_caption.setText(tr("Config not loaded"))
 
     def _rebuild_tabs(self, presets: dict) -> None:
         _clear(self._tabs)
@@ -1212,9 +1251,9 @@ class ButtonsPage(QWidget):
             if preset_id == self._device_active:   # точка цвета пресета — включён на устройстве
                 tab.setIcon(_dot(preset_color(self._data, preset_id) or theme.ACCENT))
                 tab.setIconSize(QSize(6, 6))
-                tab.setToolTip("Включён на устройстве")
+                tab.setToolTip(tr("Active on the device"))
             else:
-                tab.setToolTip("Показать кнопки пресета (устройство не переключается)")
+                tab.setToolTip(tr("Show the preset buttons (the device does not switch)"))
             tab.clicked.connect(lambda _=False, pid=preset_id: self.view_preset(pid))
             self._tabs.addWidget(tab)
         if self._ops is not None:
@@ -1223,7 +1262,7 @@ class ButtonsPage(QWidget):
             plus.setIcon(icons.icon_from_svg(icons.LINE.format('<path d="M12 5v14M5 12h14"/>'), 14))
             plus.setIconSize(QSize(14, 14))
             plus.setCursor(Qt.PointingHandCursor)
-            plus.setToolTip("Новый пресет")
+            plus.setToolTip(tr("New preset"))
             plus.setEnabled(not self._error)
             plus.clicked.connect(self._create_preset)
             self._tabs.addWidget(plus)
@@ -1233,16 +1272,17 @@ class ButtonsPage(QWidget):
         """Подпись справа над превью и доступность «Выполнить сейчас» / «Включить»."""
         on_device = self._active is not None and self._active == self._device_active
         if on_device:
-            self._device_caption.setText("Активен на устройстве" if self._connected
-                                         else "Активен · нет связи с устройством")
+            self._device_caption.setText(tr("Active on the device") if self._connected
+                                         else tr("Active · no connection to the device"))
         else:
-            self._device_caption.setText("Не активен ·")
+            self._device_caption.setText(tr("Not active ·"))
         self._activate_link.setVisible(not on_device and self._active is not None)
         self._activate_link.setEnabled(not self._error)
         self.inspector.set_run_allowed(
             on_device,
-            "Как нажатие на устройстве. Клавиши уйдут в активное окно — сейчас это окно настройки." if on_device
-            else "Пресет не включён — включите его, чтобы проверить кнопку")
+            tr("Like a press on the device. Keys go to the active window - right now that is the "
+               "settings window.") if on_device
+            else tr("The preset is not active - enable it to test the button"))
 
     def _activate_viewed(self) -> None:
         if self._ops is not None and self._active:

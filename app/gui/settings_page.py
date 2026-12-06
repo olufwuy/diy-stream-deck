@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessag
 import presets
 import system
 from config import ConfigError, ConfigStore, dump_config, parse_config, read_json
+from i18n import LANGUAGES, get_language, tr
 from settings import Settings
 from gui import APP_VERSION, icons
 from gui.hotkeys import OPEN_TEXT, PRESETS_TEXT, GlobalHotkeys
@@ -98,6 +99,7 @@ class SettingsPage(QWidget):
     preset_hotkeys_changed = Signal(bool)
     flash_progress = Signal(str)             # приходят из потока прошивки
     flash_finished = Signal(bool, str)
+    restart_requested = Signal()             # язык сменили и согласились перезапустить программу
 
     def __init__(self, settings: Settings, store: ConfigStore, config_path: Path, log_path: Path,
                  hotkeys: Optional[GlobalHotkeys] = None,
@@ -116,7 +118,7 @@ class SettingsPage(QWidget):
         header.setFixedHeight(77)
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
-        head.addWidget(_label("Настройки", "PageTitle"))
+        head.addWidget(_label(tr("Settings"), "PageTitle"))
         head.addStretch()
 
         # --- общие ---
@@ -129,29 +131,32 @@ class SettingsPage(QWidget):
         confirm = Switch(settings.get("confirm_stream"))
         confirm.toggled.connect(lambda on: self._settings.set("confirm_stream", on))
         language = ComboBox()
-        language.addItem("Русский")
-        language.setEnabled(False)
+        for code, own_name in LANGUAGES.items():     # самоназвания, не переводятся
+            language.addItem(own_name, code)
+        language.setCurrentIndex(max(0, language.findData(get_language())))
         language.setMinimumWidth(130)
+        language.activated.connect(lambda index: self._on_language(language.itemData(index)))
 
-        general = self._section("Общие", [
-            SettingRow("Запускать вместе с Windows", "Программа стартует свёрнутой в трей", self._autostart),
-            SettingRow("Закрывать в трей",
-                       "Крестик окна не выключает программу — кнопки продолжают работать", close_to_tray),
-            SettingRow("Уведомления", "Смена пресета, ошибки в config.json", notifications),
-            SettingRow("Подтверждать опасные действия",
-                       "Старт и стоп стрима — двойным нажатием кнопки", confirm),
-            SettingRow("Язык", "Интерфейс программы", language),
+        general = self._section(tr("General"), [
+            SettingRow(tr("Start with Windows"), tr("The app starts minimized to the tray"), self._autostart),
+            SettingRow(tr("Close to tray"),
+                       tr("The window's close button does not quit the app, the buttons keep working"),
+                       close_to_tray),
+            SettingRow(tr("Notifications"), tr("Preset changes, errors in config.json"), notifications),
+            SettingRow(tr("Confirm dangerous actions"),
+                       tr("Start and stop of the stream: press the button twice"), confirm),
+            SettingRow(tr("Language"), tr("Interface language"), language),
         ])
 
         # --- запуск ---
-        shortcut = _button("Создать ярлык")
+        shortcut = _button(tr("Create shortcut"))
         shortcut.clicked.connect(self._create_shortcut)
         self._launch_status = _label(name="Note", wrap=True)
         self._launch_status.hide()
-        launch = self._section("Запуск", [
-            SettingRow("Ярлык на рабочем столе",
-                       "Запускает программу без окна терминала. Ещё так же работает двойной клик "
-                       "по app/streamdeck.pyw", shortcut),
+        launch = self._section(tr("Launch"), [
+            SettingRow(tr("Desktop shortcut"),
+                       tr("Starts the app without a terminal window. Double-clicking "
+                          "app/streamdeck.pyw works the same way"), shortcut),
         ])
         launch.layout().addWidget(self._launch_status)
 
@@ -160,10 +165,9 @@ class SettingsPage(QWidget):
         self._hk_open.toggled.connect(lambda on: self._on_hotkey("hotkey_open", on))
         self._hk_presets = Switch(settings.get("hotkey_presets"))
         self._hk_presets.toggled.connect(lambda on: self._on_hotkey("hotkey_presets", on))
-        self._hk_open_row = SettingRow("Открыть окно настройки", OPEN_TEXT, self._hk_open)
-        self._hk_presets_row = SettingRow("Пресет 1 / 2 / 3…", f"{PRESETS_TEXT} — по порядку карточек в «Пресетах»",
-                                          self._hk_presets)
-        hotkeys = self._section("Горячие клавиши программы", [self._hk_open_row, self._hk_presets_row])
+        self._hk_open_row = SettingRow(tr("Open the settings window"), OPEN_TEXT, self._hk_open)
+        self._hk_presets_row = SettingRow(tr("Preset 1 / 2 / 3…"), self._presets_hint(), self._hk_presets)
+        hotkeys = self._section(tr("App hotkeys"), [self._hk_open_row, self._hk_presets_row])
         if self._hotkeys is None:
             for switch in (self._hk_open, self._hk_presets):
                 switch.setEnabled(False)
@@ -173,17 +177,17 @@ class SettingsPage(QWidget):
         card.setObjectName("WayCard")
         text = QVBoxLayout()
         text.setSpacing(3)
-        text.addWidget(_label("Все кнопки и пресеты — в одном JSON", "SettingName"))
+        text.addWidget(_label(tr("All buttons and presets in one JSON"), "SettingName"))
         short = "…\\" + "\\".join(config_path.parts[-3:]) if len(config_path.parts) > 3 else str(config_path)
         path_label = _label(short, "SettingPath")   # полный путь — в подсказке
         path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         path_label.setToolTip(str(config_path))
         text.addWidget(path_label)
-        open_folder = _button("Открыть папку")
+        open_folder = _button(tr("Open folder"))
         open_folder.clicked.connect(self._open_folder)
-        export = _button("Экспорт")
+        export = _button(tr("Export"))
         export.clicked.connect(self._export)
-        import_ = _button("Импорт")
+        import_ = _button(tr("Import"))
         import_.clicked.connect(self._import)
         card_row = QHBoxLayout(card)
         card_row.setContentsMargins(16, 14, 16, 14)
@@ -193,21 +197,21 @@ class SettingsPage(QWidget):
             card_row.addWidget(b)
         self._config_status = _label(name="Note", wrap=True)
         self._config_status.hide()
-        config_section = self._section("Конфигурация", [card])
+        config_section = self._section(tr("Configuration"), [card])
         config_section.layout().addWidget(self._config_status)
 
         # --- прошивка ---
         self._flash = flash
-        self.flash_button = _button("Прошить контроллер")
+        self.flash_button = _button(tr("Flash"))
         self.flash_button.setEnabled(flash is not None)
         self.flash_button.clicked.connect(self._confirm_flash)
         self.flash_status = _label(name="Note", wrap=True)
         self.flash_status.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.flash_status.hide()
-        firmware_section = self._section("Прошивка", [
-            SettingRow("Прошивка контроллера",
-                       "Собирает firmware/streamdeck/streamdeck.ino и загружает в Pico. "
-                       "Нужен Arduino IDE с ядром arduino-pico.", self.flash_button),
+        firmware_section = self._section(tr("Firmware"), [
+            SettingRow(tr("Controller firmware"),
+                       tr("Builds firmware/streamdeck/streamdeck.ino and uploads it to the Pico. "
+                          "Needs Arduino IDE with the arduino-pico core."), self.flash_button),
         ])
         firmware_section.layout().addWidget(self.flash_status)
         self.flash_progress.connect(self._show_flash)
@@ -215,11 +219,11 @@ class SettingsPage(QWidget):
 
         # --- о программе ---
         about = QHBoxLayout()
-        about.addWidget(_label(f"Стримдек · версия программы {APP_VERSION}", "Caption"))
+        about.addWidget(_label(tr("DIY Stream Deck · app version {version}", version=APP_VERSION), "Caption"))
         about.addStretch()
-        log_link = _button("Журнал событий", "LinkButton")
+        log_link = _button(tr("Event log"), "LinkButton")
         log_link.clicked.connect(lambda: open_in_editor(self._log_path))
-        config_link = _button("Открыть config.json", "LinkButton")
+        config_link = _button(tr("Open config.json"), "LinkButton")
         config_link.clicked.connect(lambda: open_in_editor(self._config_path))
         about.addWidget(log_link)
         about.addWidget(config_link)
@@ -255,12 +259,12 @@ class SettingsPage(QWidget):
         self.apply_hotkeys()
 
     def _confirm_flash(self) -> None:
-        box = QMessageBox(QMessageBox.Question, "Прошить контроллер",
-                          "Заменить прошивку в контроллере на текущий streamdeck.ino? "
-                          "Во время загрузки кнопки не работают, не отключайте плату.",
+        box = QMessageBox(QMessageBox.Question, tr("Flash controller"),
+                          tr("Replace the controller firmware with the current streamdeck.ino? "
+                             "The buttons do not work during the upload, do not unplug the board."),
                           QMessageBox.Yes | QMessageBox.Cancel, self)
-        box.button(QMessageBox.Yes).setText("Прошить")
-        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.button(QMessageBox.Yes).setText(tr("Flash"))
+        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(QMessageBox.Cancel)
         if box.exec() == QMessageBox.Yes:
             self.start_flash()
@@ -275,7 +279,7 @@ class SettingsPage(QWidget):
 
     def _on_flashed(self, ok: bool, text: str) -> None:
         self.flash_button.setEnabled(True)
-        self._show_flash(("✓ " if ok else "✕ Не получилось (подробности — в журнале событий):\n") + text)
+        self._show_flash(("✓ " if ok else "✕ " + tr("Failed (details in the event log):") + "\n") + text)
 
     @staticmethod
     def _section(title: str, rows: list[QWidget]) -> QWidget:
@@ -299,10 +303,30 @@ class SettingsPage(QWidget):
             system.set_autostart(enabled)
         except OSError as exc:
             log.error("Автозапуск: %s", exc)
-            QMessageBox.warning(self, "Автозапуск", f"Не удалось изменить автозапуск: {exc}")
+            QMessageBox.warning(self, tr("Autostart"), tr("Could not change autostart: {error}", error=exc))
             self._autostart.blockSignals(True)
             self._autostart.setChecked(system.autostart_enabled())
             self._autostart.blockSignals(False)
+
+    def _on_language(self, code) -> None:
+        """Сохранить язык; перевод применяется после перезапуска — предложить перезапустить сейчас."""
+        if code not in LANGUAGES or code == self._settings.get("language"):
+            return
+        self._settings.set("language", code)
+        if code == get_language():     # вернули язык, на котором уже работает интерфейс
+            return
+        box = QMessageBox(QMessageBox.Question, tr("Language"),
+                          tr("Language will change after restart. Restart now?"),
+                          QMessageBox.Yes | QMessageBox.Cancel, self)   # текст — на ещё текущем языке
+        box.button(QMessageBox.Yes).setText(tr("Restart now"))
+        box.button(QMessageBox.Cancel).setText(tr("Later"))
+        box.setDefaultButton(QMessageBox.Yes)
+        if box.exec() == QMessageBox.Yes:
+            self.restart_requested.emit()
+
+    @staticmethod
+    def _presets_hint() -> str:
+        return tr("{keys} in the order of the cards in Presets", keys=PRESETS_TEXT)
 
     # --- горячие клавиши ---
 
@@ -311,7 +335,7 @@ class SettingsPage(QWidget):
         if self._hotkeys is None:
             return
         self._show_hotkey(self._hk_open_row, OPEN_TEXT, self._hotkeys.set_open(self._settings.get("hotkey_open")))
-        self._show_hotkey(self._hk_presets_row, f"{PRESETS_TEXT} — по порядку карточек в «Пресетах»",
+        self._show_hotkey(self._hk_presets_row, self._presets_hint(),
                           self._hotkeys.set_presets(self._settings.get("hotkey_presets")))
 
     def _on_hotkey(self, key: str, on: bool) -> None:
@@ -334,9 +358,9 @@ class SettingsPage(QWidget):
             path = system.create_desktop_shortcut(ensure_icon())
         except (OSError, subprocess.SubprocessError) as exc:
             log.error("Ярлык: %s", exc)
-            self._show(self._launch_status, f"Не получилось: {exc}")
+            self._show(self._launch_status, tr("Failed: {error}", error=exc))
             return
-        self._show(self._launch_status, f"Ярлык создан: {path}")
+        self._show(self._launch_status, tr("Shortcut created: {path}", path=path))
 
     # --- конфигурация ---
 
@@ -345,18 +369,18 @@ class SettingsPage(QWidget):
 
     def _export(self) -> None:
         default = Path.home() / "Documents" / f"streamdeck-config-{datetime.now():%Y-%m-%d}.json"
-        path, _ = QFileDialog.getSaveFileName(self, "Экспорт кнопок и пресетов", str(default), "JSON (*.json)")
+        path, _ = QFileDialog.getSaveFileName(self, tr("Export buttons and presets"), str(default), "JSON (*.json)")
         if not path:
             return
         try:
             Path(path).write_text(dump_config(self._store.raw()), encoding="utf-8")
         except OSError as exc:
-            self._show(self._config_status, f"Не удалось сохранить: {exc}")
+            self._show(self._config_status, tr("Could not save: {error}", error=exc))
             return
-        self._show(self._config_status, f"Сохранено: {path}")
+        self._show(self._config_status, tr("Saved: {path}", path=path))
 
     def _import(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Импорт кнопок и пресетов", str(Path.home() / "Documents"),
+        path, _ = QFileDialog.getOpenFileName(self, tr("Import buttons and presets"), str(Path.home() / "Documents"),
                                               "JSON (*.json)")
         if not path:
             return
@@ -364,15 +388,16 @@ class SettingsPage(QWidget):
             data = read_json(Path(path))
             parse_config(data)                       # проверяем до того, как что-то менять
         except ConfigError as exc:
-            QMessageBox.warning(self, "Импорт", f"Файл не подходит: {exc}")
+            QMessageBox.warning(self, tr("Import"), tr("This file does not fit: {error}", error=exc))
             return
         count = len(presets.ids(data))
-        box = QMessageBox(QMessageBox.Question, "Импорт",
-                          f"Заменить все кнопки и пресеты содержимым «{Path(path).name}»?\n\n"
-                          f"В файле пресетов: {count}. Текущий config.json сохранится в app/backups/.",
+        box = QMessageBox(QMessageBox.Question, tr("Import"),
+                          tr("Replace all buttons and presets with the contents of \"{name}\"?", name=Path(path).name)
+                          + "\n\n" + tr("Presets in the file: {count}. The current config.json will be saved "
+                                        "to app/backups/.", count=count),
                           QMessageBox.Yes | QMessageBox.Cancel, self)
-        box.button(QMessageBox.Yes).setText("Заменить")
-        box.button(QMessageBox.Cancel).setText("Отмена")
+        box.button(QMessageBox.Yes).setText(tr("Replace"))
+        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(QMessageBox.Cancel)
         if box.exec() != QMessageBox.Yes:
             return
@@ -380,11 +405,12 @@ class SettingsPage(QWidget):
             backup = backup_config(self._config_path)
             self._store.save(data, overwrite_broken=True)
         except (ConfigError, OSError) as exc:
-            self._show(self._config_status, f"Не удалось импортировать: {exc}")
+            self._show(self._config_status, tr("Could not import: {error}", error=exc))
             return
         log.info("Импорт конфига из %s (копия прежнего: %s)", path, backup)
-        self._show(self._config_status, f"Импортировано из {Path(path).name}."
-                   + (f" Прежний config.json — {backup.name} в app/backups/" if backup else ""))
+        self._show(self._config_status, tr("Imported from {name}.", name=Path(path).name)
+                   + (" " + tr("The previous config.json is {backup} in app/backups/", backup=backup.name)
+                      if backup else ""))
 
     @staticmethod
     def _show(label: QLabel, text: str) -> None:

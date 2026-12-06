@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from gui.widgets import SpinBox
+from i18n import tr
 from settings import Settings
 
 CONTENT_MAX_WIDTH = 640
@@ -38,7 +39,7 @@ class IntegrationsPage(QWidget):
         header.setFixedHeight(77)
         head = QHBoxLayout(header)
         head.setContentsMargins(28, 18, 28, 18)
-        head.addWidget(_label("Интеграции", "PageTitle"))
+        head.addWidget(_label(tr("Integrations"), "PageTitle"))
         head.addStretch()
 
         self.host = QLineEdit(str(settings.get("obs_host")))
@@ -50,10 +51,10 @@ class IntegrationsPage(QWidget):
         self.port.editingFinished.connect(self._save)
         self.password = QLineEdit(str(settings.get("obs_password")))
         self.password.setEchoMode(QLineEdit.Password)
-        self.password.setPlaceholderText("Пароль сервера WebSocket")
+        self.password.setPlaceholderText(tr("WebSocket server password"))
         self.password.editingFinished.connect(self._save)
 
-        self.button = QPushButton("Проверить связь")
+        self.button = QPushButton(tr("Test connection"))
         self.button.setObjectName("DialogButton")
         self.button.setCursor(Qt.PointingHandCursor)
         self.button.clicked.connect(self._check)
@@ -66,9 +67,9 @@ class IntegrationsPage(QWidget):
         box.setContentsMargins(20, 18, 20, 18)
         box.setSpacing(8)
         box.addWidget(_label("OBS Studio", "SettingName"))
-        box.addWidget(_label("В OBS: «Сервис» → «Настройки сервера WebSocket» → включить сервер. "
-                             "Порт и пароль — там же, «Показать сведения о подключении».", "SettingDesc", wrap=True))
-        for title, field in (("Адрес", self.host), ("Порт", self.port), ("Пароль", self.password)):
+        box.addWidget(_label(tr("In OBS: Tools → WebSocket Server Settings → enable the server. "
+                             "The port and password are there too (Show Connect Info)."), "SettingDesc", wrap=True))
+        for title, field in ((tr("Address"), self.host), (tr("Port"), self.port), (tr("Password"), self.password)):
             box.addSpacing(6)
             box.addWidget(_label(title, "FieldLabel"))
             box.addWidget(field)
@@ -98,7 +99,7 @@ class IntegrationsPage(QWidget):
     def _check(self) -> None:
         self._save()
         self.button.setEnabled(False)
-        self.status.setText("Проверяю…")
+        self.status.setText(tr("Checking…"))
         self._check_obs(self.check_finished.emit)
 
     def _show_result(self, ok: bool, text: str) -> None:

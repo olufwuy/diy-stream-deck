@@ -12,27 +12,33 @@ import audio
 import macros
 import presets
 from gui.describe import ButtonView
+from i18n import tr
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
 ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target", "path", "args")
-DEFAULT_TEXT = "Привет!"
 
 DEFAULT_KEY = "f13"
 DEFAULT_COMBO = "ctrl+shift+m"
 DEFAULT_MEDIA_KEY = "play_pause"
 DEFAULT_MEDIA_APP = "spotify"
-OBS_DEFAULT_TARGETS = {"scene": "Сцена", "source_mute": "Mic/Aux"}   # настоящее имя выбирают из списка OBS
 
-# Системные медиаклавиши (имена из keys.py) — для списка в панели кнопки.
-MEDIA_KEYS = [
-    ("play_pause", "Пауза / воспроизведение"),
-    ("next_track", "Следующий трек"),
-    ("prev_track", "Предыдущий трек"),
-    ("stop_media", "Стоп"),
-    ("volume_mute", "Без звука"),
-    ("volume_up", "Громкость +"),
-    ("volume_down", "Громкость −"),
-]
+
+def obs_default_targets() -> dict[str, str]:
+    """Имя по умолчанию; настоящее выбирают из списка OBS."""
+    return {"scene": tr("Scene"), "source_mute": "Mic/Aux"}
+
+
+def media_keys() -> list[tuple[str, str]]:
+    """Системные медиаклавиши (имена из keys.py) — для списка в панели кнопки."""
+    return [
+        ("play_pause", tr("Play / pause")),
+        ("next_track", tr("Next track")),
+        ("prev_track", tr("Previous track")),
+        ("stop_media", tr("Stop")),
+        ("volume_mute", tr("Mute all sound")),
+        ("volume_up", tr("Volume +")),
+        ("volume_down", tr("Volume −")),
+    ]
 
 
 @dataclass(frozen=True)
@@ -41,7 +47,7 @@ class ActionSpec:
     name: str
     desc: str = ""
     key: bool = False                  # метка KEY: сможет работать без программы (режим key в прошивке)
-    stage: Optional[str] = None        # None — доступно сейчас; иначе «этап 7» и т.п.
+    stage: Optional[str] = None        # None — доступно сейчас; иначе «Stage 7» и т.п. (уже переведено)
 
     @property
     def available(self) -> bool:
@@ -56,60 +62,67 @@ class Category:
     actions: tuple[ActionSpec, ...]
 
 
-CATEGORIES = (
-    Category("kb", "Клавиатура", "Нажатие клавиш как на обычной клавиатуре", (
-        ActionSpec("key_single", "Клавиша", "Любая клавиша, например F13", key=True),
-        ActionSpec("key_combo", "Комбинация клавиш", "Например Alt+Tab, Ctrl+Shift+M", key=True),
-        ActionSpec("media_key", "Медиаклавиша", "Пауза, громкость, следующий трек — для всей системы", key=True),
-        ActionSpec("text_macro", "Текстовый макрос",
-                   "Напечатать заданный текст: любой язык, эмодзи, переносы строк"),
-        ActionSpec("macro", "Макрос", "Цепочка шагов: клавиши, текст, паузы — из раздела «Макросы»"),
-    )),
-    Category("media", "Медиа", "Управление плеером в конкретном приложении — даже если играют несколько", (
-        ActionSpec("media_play_pause", "Пауза / воспроизведение", "В выбранном приложении: Spotify, браузер…"),
-        ActionSpec("media_next", "Следующий трек", "В выбранном приложении"),
-        ActionSpec("media_prev", "Предыдущий трек", "В выбранном приложении"),
-    )),
-    Category("audio", "Звук", "Громкость и мьют отдельно для каждого приложения", (
-        ActionSpec("mic_mute", "Мьют микрофона", "Микрофон Windows по умолчанию; о состоянии скажет уведомление"),
-        ActionSpec("app_mute", "Мьют приложения", "Например браузер или игра"),
-        ActionSpec("app_volume", "Громкость приложения", "Шаг вверх или вниз"),
-    )),
-    Category("obs", "OBS", "Через obs-websocket — подключение настраивается в «Интеграциях»", (
-        ActionSpec("obs_stream", "Старт / стоп стрима", "С подтверждением двойным нажатием"),
-        ActionSpec("obs_record", "Старт / стоп записи"),
-        ActionSpec("obs_scene", "Переключить сцену", "Выбор из сцен OBS"),
-        ActionSpec("obs_source_mute", "Мьют источника", "Микрофон, звук рабочего стола…"),
-    )),
-    Category("discord", "Discord", "Через горячие клавиши, назначенные в самом Discord", (
-        ActionSpec("discord_mute", "Заглушить микрофон", "Горячая клавиша из настроек Discord", key=True),
-        ActionSpec("discord_deafen", "Отключить звук", "Горячая клавиша из настроек Discord", key=True),
-    )),
-    Category("svc", "Сервисы", "Сторонние сервисы — возможности зависят от их API", (
-        ActionSpec("donationalerts", "DonationAlerts", "Действия появятся после подключения в «Интеграциях»",
-                   stage="этап 8"),
-        ActionSpec("http", "HTTP-запрос", "Отправить запрос на адрес любого сервиса с API", stage="этап 8"),
-    )),
-    Category("sys", "Система", "Программы, ссылки и пресеты", (
-        ActionSpec("launch", "Запустить программу", "Путь к .exe, .lnk, .bat или любому файлу и аргументы"),
-        ActionSpec("open_url", "Открыть ссылку или папку", "Адрес сайта, папка или файл — откроется как по двойному клику"),
-        ActionSpec("preset_switch", "Переключить на пресет", "Конкретный пресет"),
-        ActionSpec("preset_next", "Следующий пресет", "По кругу, в порядке карточек в «Пресетах»"),
-        ActionSpec("preset_prev", "Предыдущий пресет", "По кругу в обратную сторону"),
-    )),
-)
+def categories() -> tuple[Category, ...]:
+    return (
+        Category("kb", tr("Keyboard"), tr("Key presses like on a regular keyboard"), (
+            ActionSpec("key_single", tr("Key"), tr("Any key, for example F13"), key=True),
+            ActionSpec("key_combo", tr("Key combination"), tr("For example Alt+Tab, Ctrl+Shift+M"), key=True),
+            ActionSpec("media_key", tr("Media key"), tr("Pause, volume, next track - for the whole system"),
+                       key=True),
+            ActionSpec("text_macro", tr("Text macro"),
+                       tr("Type a given text: any language, emoji, line breaks")),
+            ActionSpec("macro", tr("Macro"), tr("A chain of steps: keys, text, pauses - from the Macros section")),
+        )),
+        Category("media", tr("Media"), tr("Control the player in a specific app - even if several are playing"), (
+            ActionSpec("media_play_pause", tr("Play / pause"), tr("In the chosen app: Spotify, browser...")),
+            ActionSpec("media_next", tr("Next track"), tr("In the chosen app")),
+            ActionSpec("media_prev", tr("Previous track"), tr("In the chosen app")),
+        )),
+        Category("audio", tr("Sound"), tr("Volume and mute for each app separately"), (
+            ActionSpec("mic_mute", tr("Mute microphone"),
+                       tr("The default Windows microphone; a notification tells the new state")),
+            ActionSpec("app_mute", tr("Mute app"), tr("For example a browser or a game")),
+            ActionSpec("app_volume", tr("App volume"), tr("A step up or down")),
+        )),
+        Category("obs", tr("OBS"), tr("Via obs-websocket - the connection is set up in Integrations"), (
+            ActionSpec("obs_stream", tr("Start / stop stream"), tr("With double-press confirmation")),
+            ActionSpec("obs_record", tr("Start / stop recording")),
+            ActionSpec("obs_scene", tr("Switch scene"), tr("Pick from the OBS scenes")),
+            ActionSpec("obs_source_mute", tr("Mute source"), tr("Microphone, desktop audio...")),
+        )),
+        Category("discord", tr("Discord"), tr("Via hotkeys assigned in Discord itself"), (
+            ActionSpec("discord_mute", tr("Mute microphone"), tr("Hotkey from the Discord settings"), key=True),
+            ActionSpec("discord_deafen", tr("Deafen"), tr("Hotkey from the Discord settings"), key=True),
+        )),
+        Category("svc", tr("Services"), tr("Third-party services - features depend on their API"), (
+            ActionSpec("donationalerts", tr("DonationAlerts"),
+                       tr("Actions appear after connecting in Integrations"), stage=tr("Stage {n}", n=8)),
+            ActionSpec("http", tr("HTTP request"), tr("Send a request to the address of any service with an API"),
+                       stage=tr("Stage {n}", n=8)),
+        )),
+        Category("sys", tr("System"), tr("Programs, links and presets"), (
+            ActionSpec("launch", tr("Launch program"), tr("Path to an .exe, .lnk, .bat or any file, and arguments")),
+            ActionSpec("open_url", tr("Open link or folder"),
+                       tr("A website address, folder or file - opens like a double click")),
+            ActionSpec("preset_switch", tr("Switch to preset"), tr("A specific preset")),
+            ActionSpec("preset_next", tr("Next preset"), tr("In a loop, in the order of the cards in Presets")),
+            ActionSpec("preset_prev", tr("Previous preset"), tr("In a loop, in reverse order")),
+        )),
+    )
 
-SPECS = {spec.id: spec for cat in CATEGORIES for spec in cat.actions}
+
+def specs() -> dict[str, ActionSpec]:
+    return {spec.id: spec for cat in categories() for spec in cat.actions}
 
 
 def category_of(action_id: str) -> Category:
-    return next(cat for cat in CATEGORIES if any(a.id == action_id for a in cat.actions))
+    return next(cat for cat in categories() if any(a.id == action_id for a in cat.actions))
 
 
 def current_action_id(view: ButtonView) -> Optional[str]:
     """Какое действие каталога сейчас у кнопки — чтобы окно открылось на нём."""
     if view.kind == "key":
-        if view.action == "Медиаклавиша":
+        if view.is_media_key:
             return "media_key"
         return "key_combo" if len(view.keycaps) > 1 else "key_single"
     if view.kind == "media":
@@ -142,7 +155,7 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
     if action_id == "key_combo":
         return {"action": "key", "keys": old_keys if len(parts) > 1 else DEFAULT_COMBO, **rest}
     if action_id == "media_key":
-        keep = len(parts) == 1 and parts[0].strip().lower() in dict(MEDIA_KEYS)
+        keep = len(parts) == 1 and parts[0].strip().lower() in dict(media_keys())
         return {"action": "key", "keys": old_keys if keep else DEFAULT_MEDIA_KEY, **rest}
     if action_id in ("media_play_pause", "media_next", "media_prev"):
         app = old.get("app") if old.get("action") in ("media", "audio") else DEFAULT_MEDIA_APP
@@ -151,9 +164,10 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
     if action_id.startswith("obs_"):
         command = action_id.removeprefix("obs_")
         result = {"action": "obs", "command": command}
-        if command in OBS_DEFAULT_TARGETS:
+        targets = obs_default_targets()
+        if command in targets:
             same = old.get("action") == "obs" and old.get("command") == command
-            result["target"] = old.get("target") if same else OBS_DEFAULT_TARGETS[command]
+            result["target"] = old.get("target") if same else targets[command]
         return {**result, **rest}
     if action_id == "mic_mute":
         rest.setdefault("icon", "mic_off")
@@ -170,7 +184,7 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
         mute = action_id == "discord_mute"
         rest.setdefault("icon", "headphones" if mute else "volume_off")
         if not str(rest.get("label", "")).strip():
-            rest["label"] = "Discord" if mute else "Discord звук"
+            rest["label"] = "Discord" if mute else tr("Discord deafen")
         keys = old_keys or (DEFAULT_COMBO if mute else "ctrl+shift+d")
         return {"action": "key", "keys": keys, **rest}
     if action_id == "macro":
@@ -178,11 +192,11 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
         old_macro = old.get("macro") if old.get("action") == "macro" else None
         target = old_macro if old_macro in all_macros else (all_macros[0] if all_macros else None)
         if target is None:
-            raise ValueError("макросов ещё нет")
+            raise ValueError(tr("no macros yet"))
         return {"action": "macro", "macro": target, **rest}
     if action_id == "text_macro":
         text = old.get("text") if old.get("action") == "text" else None
-        return {"action": "text", "text": text or DEFAULT_TEXT, **rest}
+        return {"action": "text", "text": text or tr("Hello!"), **rest}
     if action_id == "launch":
         same = old.get("action") == "launch"
         result = {"action": "launch", "path": old.get("path", "") if same else ""}
@@ -202,6 +216,6 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
         else:
             target = next((pid for pid in ids if pid != current_preset), current_preset or (ids[0] if ids else None))
         if target is None:
-            raise ValueError("нет пресетов, на которые можно переключить")
+            raise ValueError(tr("no presets to switch to"))
         return {"action": "preset", "preset": target, **rest}
-    raise ValueError(f"действие {action_id!r} пока нельзя назначить")
+    raise ValueError(tr("action {action_id!r} cannot be assigned yet", action_id=action_id))

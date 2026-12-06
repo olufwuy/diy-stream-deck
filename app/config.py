@@ -40,6 +40,7 @@ from typing import Callable, Optional, Union
 import audio
 import keys
 import obs
+from i18n import tr
 
 CONFIG_PATH = Path(__file__).with_name("config.json")
 
@@ -138,12 +139,12 @@ class Config:
 
 def _parse_steps(where: str, raw) -> tuple[MacroStep, ...]:
     if not isinstance(raw, list):
-        raise ConfigError(f"{where}: \"steps\" должен быть списком [...]")
+        raise ConfigError(tr("{where}: \"steps\" must be a list [...]", where=where))
     steps = []
     for i, step in enumerate(raw, 1):
-        at = f"{where}, шаг {i}"
+        at = tr("{where}, step {i}", where=where, i=i)
         if not isinstance(step, dict):
-            raise ConfigError(f"{at}: ожидался объект {{...}}")
+            raise ConfigError(tr("{at}: expected an object {{...}}", at=at))
         kind = step.get("type")
         if kind == "keys":
             try:
@@ -153,15 +154,15 @@ def _parse_steps(where: str, raw) -> tuple[MacroStep, ...]:
         elif kind == "text":
             text = step.get("text")
             if not isinstance(text, str) or not text:
-                raise ConfigError(f"{at}: пустой текст")
+                raise ConfigError(tr("{at}: empty text", at=at))
             steps.append(MacroStep("text", text=text))
         elif kind == "delay":
             ms = step.get("ms")
             if not isinstance(ms, int) or isinstance(ms, bool) or not 0 <= ms <= MAX_DELAY_MS:
-                raise ConfigError(f"{at}: пауза \"ms\" — целое число от 0 до {MAX_DELAY_MS}")
+                raise ConfigError(tr("{at}: pause \"ms\" must be an integer from 0 to {max}", at=at, max=MAX_DELAY_MS))
             steps.append(MacroStep("delay", ms=ms))
         else:
-            raise ConfigError(f"{at}: неизвестный шаг {kind!r} (есть: keys, text, delay)")
+            raise ConfigError(tr("{at}: unknown step {kind!r} (available: keys, text, delay)", at=at, kind=kind))
     return tuple(steps)
 
 
@@ -169,19 +170,19 @@ def parse_macros(data: dict) -> dict[str, tuple[MacroStep, ...]]:
     """Раздел "macros" (необязательный): id → разобранные шаги."""
     macros = data.get("macros", {})
     if not isinstance(macros, dict):
-        raise ConfigError("\"macros\" должен быть объектом {...}")
+        raise ConfigError(tr("\"macros\" must be an object {...}"))
     result = {}
     for macro_id, macro in macros.items():
         if not isinstance(macro, dict):
-            raise ConfigError(f"макрос {macro_id!r}: ожидался объект {{...}}")
-        result[macro_id] = _parse_steps(f"макрос {macro_id!r}", macro.get("steps", []))
+            raise ConfigError(tr("macro {macro_id!r}: expected an object {{...}}", macro_id=macro_id))
+        result[macro_id] = _parse_steps(tr("macro {macro_id!r}", macro_id=macro_id), macro.get("steps", []))
     return result
 
 
 def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
                   macros: Optional[dict[str, tuple[MacroStep, ...]]] = None) -> Action:
     if not isinstance(raw, dict):
-        raise ConfigError(f"{where}: ожидался объект {{...}}")
+        raise ConfigError(tr("{where}: expected an object {{...}}", where=where))
     kind = raw.get("action")
     label = str(raw.get("label", ""))
     if kind == "key":
@@ -193,76 +194,76 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
     if kind == "media":
         app, command = raw.get("app"), raw.get("command")
         if not isinstance(app, str) or not app.strip():
-            raise ConfigError(f"{where}: не указано приложение \"app\"")
+            raise ConfigError(tr("{where}: no application specified (\"app\")", where=where))
         if command not in MEDIA_COMMANDS:
-            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(MEDIA_COMMANDS)}")
+            raise ConfigError(tr("{where}: \"command\" must be one of {options}", where=where, options=", ".join(MEDIA_COMMANDS)))
         return MediaAction(app=app.strip(), command=command, label=label)
     if kind == "preset":
         target = raw.get("preset")
         if target not in PRESET_STEPS and target not in preset_ids:
-            raise ConfigError(f"{where}: \"preset\" — next, prev или имя пресета "
-                              f"({', '.join(preset_ids)}), а не {target!r}")
+            raise ConfigError(tr("{where}: \"preset\" must be next, prev or a preset name ({options}), not {target!r}",
+                                 where=where, options=", ".join(preset_ids), target=target))
         return PresetAction(target=target, label=label)
     if kind == "text":
         text = raw.get("text")
         if not isinstance(text, str) or not text:
-            raise ConfigError(f"{where}: пустой текст \"text\"")
+            raise ConfigError(tr("{where}: empty \"text\"", where=where))
         return TextAction(text=text, label=label)
     if kind == "macro":
         macro_id = raw.get("macro")
         macros = macros or {}
         if macro_id not in macros:
-            known = ", ".join(macros) or "макросов нет"
-            raise ConfigError(f"{where}: макрос {macro_id!r} не найден ({known})")
+            known = ", ".join(macros) or tr("no macros")
+            raise ConfigError(tr("{where}: macro {macro_id!r} not found ({known})", where=where, macro_id=macro_id, known=known))
         return MacroAction(macro=macro_id, steps=macros[macro_id], label=label)
     if kind == "audio":
         command = raw.get("command")
         if command not in audio.COMMANDS:
-            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(audio.COMMANDS)}")
+            raise ConfigError(tr("{where}: \"command\" must be one of {options}", where=where, options=", ".join(audio.COMMANDS)))
         if command == "mic_mute":
             return AudioAction(command=command, label=label)
         app = raw.get("app")
         if not isinstance(app, str) or not app.strip():
-            raise ConfigError(f"{where}: не указано приложение \"app\"")
+            raise ConfigError(tr("{where}: no application specified (\"app\")", where=where))
         step = raw.get("step", audio.DEFAULT_STEP)
         if not isinstance(step, int) or isinstance(step, bool) or not 1 <= step <= 100:
-            raise ConfigError(f"{where}: шаг громкости \"step\" — целое число от 1 до 100")
+            raise ConfigError(tr("{where}: volume \"step\" must be an integer from 1 to 100", where=where))
         return AudioAction(command=command, app=app.strip(), step=step, label=label)
     if kind == "obs":
         command = raw.get("command")
         if command not in obs.COMMANDS:
-            raise ConfigError(f"{where}: \"command\" должна быть одной из {', '.join(obs.COMMANDS)}")
+            raise ConfigError(tr("{where}: \"command\" must be one of {options}", where=where, options=", ".join(obs.COMMANDS)))
         if command not in obs.TARGET_COMMANDS:
             return ObsAction(command=command, label=label)
         target = raw.get("target")
         if not isinstance(target, str) or not target.strip():
-            raise ConfigError(f"{where}: не указана сцена или источник \"target\"")
+            raise ConfigError(tr("{where}: no scene or source specified (\"target\")", where=where))
         return ObsAction(command=command, target=target, label=label)   # имя в OBS — как есть
     if kind == "launch":
         path, args = raw.get("path"), raw.get("args", "")
         if not isinstance(path, str):      # пустая строка допустима: поле заполнят позже
-            raise ConfigError(f"{where}: \"path\" должен быть строкой")
+            raise ConfigError(tr("{where}: \"path\" must be a string", where=where))
         if not isinstance(args, str):
-            raise ConfigError(f"{where}: \"args\" должен быть строкой")
+            raise ConfigError(tr("{where}: \"args\" must be a string", where=where))
         return LaunchAction(path=path.strip(), args=args, label=label)
     if kind == "open":
         target = raw.get("target")
         if not isinstance(target, str):    # пустая строка допустима: поле заполнят позже
-            raise ConfigError(f"{where}: \"target\" должен быть строкой")
+            raise ConfigError(tr("{where}: \"target\" must be a string", where=where))
         return OpenAction(target=target.strip(), label=label)
-    raise ConfigError(f"{where}: неизвестное действие {kind!r} "
-                      "(есть: key, media, preset, text, macro, audio, obs, launch, open)")
+    raise ConfigError(tr("{where}: unknown action {kind!r} (available: key, media, preset, text, macro, audio, obs, launch, open)",
+                         where=where, kind=kind))
 
 
 def parse_config(data) -> Config:
     if not isinstance(data, dict):
-        raise ConfigError("корень конфига должен быть объектом {...}")
+        raise ConfigError(tr("the config root must be an object {...}"))
     presets = data.get("presets")
     if not isinstance(presets, dict) or not presets:
-        raise ConfigError("нет раздела \"presets\" или он пустой")
+        raise ConfigError(tr("\"presets\" section is missing or empty"))
     active = data.get("active_preset", next(iter(presets)))
     if active not in presets:
-        raise ConfigError(f"active_preset {active!r} не найден среди пресетов: {', '.join(presets)}")
+        raise ConfigError(tr("active_preset {active!r} not found among presets: {options}", active=active, options=", ".join(presets)))
 
     macros = parse_macros(data)
 
@@ -270,12 +271,12 @@ def parse_config(data) -> Config:
     parsed: dict[str, dict[int, Action]] = {}
     for name, buttons in presets.items():
         if not isinstance(buttons, dict):
-            raise ConfigError(f"пресет {name!r}: ожидался объект {{...}}")
+            raise ConfigError(tr("preset {name!r}: expected an object {{...}}", name=name))
         parsed[name] = {}
         for key, raw in buttons.items():
             if not (key.isdigit() and 1 <= int(key) <= BUTTON_COUNT):
-                raise ConfigError(f"пресет {name!r}: кнопка {key!r} — номер должен быть от 1 до {BUTTON_COUNT}")
-            parsed[name][int(key)] = _parse_action(f"пресет {name!r}, кнопка {key}", raw, tuple(presets), macros)
+                raise ConfigError(tr("preset {name!r}: button {key!r} - the number must be from 1 to {count}", name=name, key=key, count=BUTTON_COUNT))
+            parsed[name][int(key)] = _parse_action(tr("preset {name!r}, button {key}", name=name, key=key), raw, tuple(presets), macros)
 
     return Config(active_preset=active, buttons=parsed[active], presets=list(presets))
 
@@ -286,11 +287,11 @@ def read_json(path: Path = CONFIG_PATH):
         # utf-8-sig: Блокнот иногда сохраняет с BOM
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
-        raise ConfigError(f"не удалось прочитать {path}: {exc}") from None
+        raise ConfigError(tr("could not read {path}: {error}", path=path, error=exc)) from None
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ConfigError(f"ошибка JSON в строке {exc.lineno}, столбце {exc.colno}: {exc.msg}") from None
+        raise ConfigError(tr("JSON error at line {line}, column {column}: {message}", line=exc.lineno, column=exc.colno, message=exc.msg)) from None
     return data
 
 
@@ -405,7 +406,7 @@ class ConfigStore:
         """
         with self._lock:
             if self.error and not overwrite_broken:
-                raise ConfigError(f"в config.json ошибка, сначала исправьте файл: {self.error}")
+                raise ConfigError(tr("config.json has an error, fix the file first: {error}", error=self.error))
             data = copy.deepcopy(self._raw)
             mutate(data)
             if "version" not in data:

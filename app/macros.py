@@ -8,7 +8,11 @@
 import copy
 from typing import Optional
 
-DEFAULT_STEPS = [{"type": "text", "text": "Привет!"}]
+from i18n import tr
+
+
+def default_steps() -> list[dict]:
+    return [{"type": "text", "text": tr("Hello!")}]
 
 
 def _macros(data: dict) -> dict:
@@ -41,12 +45,12 @@ def _new_id(data: dict) -> str:
 
 
 def next_title(data: dict) -> str:
-    """«Макрос N» — первый свободный номер."""
+    """«Macro N» — первый свободный номер."""
     taken = {title(data, mid) for mid in ids(data)}
     n = 1
-    while f"Макрос {n}" in taken:
+    while tr("Macro {n}", n=n) in taken:
         n += 1
-    return f"Макрос {n}"
+    return tr("Macro {n}", n=n)
 
 
 def create(data: dict, name: Optional[str] = None, macro_steps: Optional[list] = None) -> str:
@@ -55,12 +59,12 @@ def create(data: dict, name: Optional[str] = None, macro_steps: Optional[list] =
     if not isinstance(data.get("macros"), dict):
         data["macros"] = {}
     data["macros"][macro_id] = {"title": (name or next_title(data)).strip(),
-                                "steps": copy.deepcopy(macro_steps if macro_steps is not None else DEFAULT_STEPS)}
+                                "steps": copy.deepcopy(macro_steps if macro_steps is not None else default_steps())}
     return macro_id
 
 
 def duplicate(data: dict, macro_id: str) -> str:
-    return create(data, f"{title(data, macro_id)} (копия)", steps(data, macro_id))
+    return create(data, tr("{name} (copy)", name=title(data, macro_id)), steps(data, macro_id))
 
 
 def rename(data: dict, macro_id: str, name: str) -> None:
@@ -94,10 +98,10 @@ def describe_step(step: dict) -> str:
     """Коротко для списка: «Ctrl+C», «Текст: Привет…», «Пауза 200 мс»."""
     kind = step.get("type")
     if kind == "keys":
-        return f"Клавиши {step.get('keys', '')}"
+        return tr("Keys {keys}", keys=step.get("keys", ""))
     if kind == "text":
         text = str(step.get("text", "")).replace("\n", " ⏎ ")
-        return f"Текст «{text[:24]}{'…' if len(text) > 24 else ''}»"
+        return tr("Text \"{text}\"", text=f"{text[:24]}{'…' if len(text) > 24 else ''}")
     if kind == "delay":
-        return f"Пауза {step.get('ms', 0)} мс"
+        return tr("Pause {ms} ms", ms=step.get("ms", 0))
     return "?"

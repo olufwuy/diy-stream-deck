@@ -15,6 +15,7 @@ import presets
 from config import ConfigError
 from gui import icons, theme
 from gui.widgets import ModalOverlay, Swatch
+from i18n import tr
 
 log = logging.getLogger("gui")
 
@@ -48,10 +49,10 @@ class PresetDialog(ModalOverlay):
         head.addWidget(close)
 
         self._name = QLineEdit(name)
-        self._name.setPlaceholderText("Например, Стрим")
+        self._name.setPlaceholderText(tr("For example, Stream"))
         self._name.selectAll()
         self._name.textChanged.connect(self._update_ok)
-        self._name_error = _label("Введите название", "FieldError")
+        self._name_error = _label(tr("Enter a name"), "FieldError")
         self._name_error.hide()
 
         swatches = QHBoxLayout()
@@ -67,8 +68,8 @@ class PresetDialog(ModalOverlay):
         layout.setContentsMargins(22, 18, 22, 20)
         layout.setSpacing(16)
         layout.addLayout(head)
-        layout.addLayout(self._field("Название", self._name, self._name_error))
-        layout.addLayout(self._field("Цвет", swatches))
+        layout.addLayout(self._field(tr("Name"), self._name, self._name_error))
+        layout.addLayout(self._field(tr("Color"), swatches))
 
         if copy_source is not None:   # новый пресет: пустой или копия
             segmented = QFrame()
@@ -76,8 +77,8 @@ class PresetDialog(ModalOverlay):
             seg = QHBoxLayout(segmented)
             seg.setContentsMargins(4, 4, 4, 4)
             seg.setSpacing(4)
-            self._empty = QPushButton("Пустой")
-            self._copy = QPushButton(f"Копия «{copy_source}»")
+            self._empty = QPushButton(tr("Empty preset"))
+            self._copy = QPushButton(tr("Copy of \"{name}\"", name=copy_source))
             for button in (self._empty, self._copy):
                 button.setObjectName("SegmentLive")
                 button.setCheckable(True)
@@ -85,11 +86,11 @@ class PresetDialog(ModalOverlay):
                 button.setCursor(Qt.PointingHandCursor)
                 seg.addWidget(button)
             self._empty.setChecked(True)
-            layout.addLayout(self._field("Начать с", segmented))
+            layout.addLayout(self._field(tr("Start from"), segmented))
         else:
             self._copy = None
 
-        cancel = QPushButton("Отмена")
+        cancel = QPushButton(tr("Cancel"))
         cancel.setObjectName("DialogButton")
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.clicked.connect(self.reject)
@@ -158,7 +159,7 @@ class PresetOps(QObject):
 
     def duplicate(self, preset_id: str, parent: Optional[QWidget] = None) -> Optional[str]:
         data = self._get_data()
-        name = f"{presets.title(data, preset_id)} (копия)"
+        name = tr("{name} (copy)", name=presets.title(data, preset_id))
         return self._create(name, presets.color(data, preset_id), preset_id, parent)
 
     # --- с окнами ---
@@ -166,7 +167,7 @@ class PresetOps(QObject):
     def create(self, parent: QWidget) -> Optional[str]:
         data = self._get_data()
         current = presets.active(data)
-        dialog = PresetDialog(parent, "Новый пресет", "", presets.next_color(data), "Создать",
+        dialog = PresetDialog(parent, tr("New preset"), "", presets.next_color(data), tr("Create"),
                               copy_source=presets.title(data, current) if current else None)
         if not dialog.exec():
             return None
@@ -175,8 +176,8 @@ class PresetOps(QObject):
     def edit(self, parent: QWidget, preset_id: str) -> bool:
         data = self._get_data()
         name = presets.title(data, preset_id)
-        dialog = PresetDialog(parent, f"Пресет «{name}»", name,
-                              presets.color(data, preset_id) or theme.ACCENT, "Сохранить")
+        dialog = PresetDialog(parent, tr("Preset \"{name}\"", name=name), name,
+                              presets.color(data, preset_id) or theme.ACCENT, tr("Save"))
         if not dialog.exec():
             return False
         return self._apply(lambda d: presets.update_meta(d, preset_id, dialog.name, dialog.color), parent)
@@ -187,15 +188,16 @@ class PresetOps(QObject):
             return False
         name = presets.title(data, preset_id)
         count = len(data["presets"].get(preset_id, {}))
-        text = f"Удалить пресет «{name}»?"
+        text = tr("Delete preset \"{name}\"?", name=name)
         if count:
-            text += f"\n\nВместе с ним удалятся настройки его кнопок ({count})."
+            text += "\n\n" + tr("The settings of its buttons ({count}) will be deleted with it.", count=count)
         refs = presets.references(data, preset_id)
         if refs:
-            text += f"\nКнопки «переключить на «{name}»» в других пресетах будут очищены ({len(refs)})."
-        box = QMessageBox(QMessageBox.Question, "Удалить пресет", text, QMessageBox.Yes | QMessageBox.Cancel, parent)
-        box.button(QMessageBox.Yes).setText("Удалить")
-        box.button(QMessageBox.Cancel).setText("Отмена")
+            text += "\n" + tr("\"Switch to {name}\" buttons in other presets will be cleared ({count}).",
+                              name=name, count=len(refs))
+        box = QMessageBox(QMessageBox.Question, tr("Delete preset"), text, QMessageBox.Yes | QMessageBox.Cancel, parent)
+        box.button(QMessageBox.Yes).setText(tr("Delete"))
+        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
         box.setDefaultButton(QMessageBox.Cancel)
         if box.exec() != QMessageBox.Yes:
             return False
@@ -217,6 +219,6 @@ class PresetOps(QObject):
         except (ConfigError, OSError, KeyError, ValueError) as exc:
             log.error("Пресеты: не удалось сохранить: %s", exc)
             if parent is not None:
-                QMessageBox.warning(parent, "Пресеты", f"Не удалось сохранить: {exc}")
+                QMessageBox.warning(parent, tr("Presets"), tr("Could not save: {error}", error=exc))
             return False
         return True
