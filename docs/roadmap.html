@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DIY Stream Deck — роадмап</title>
+<title>DIY Stream Deck — roadmap</title>
 <style>
   /* Токены из docs/design/README.md */
   :root {
@@ -92,6 +92,7 @@
   .hint { color: var(--muted); font-size: 12px; margin-top: 30px; }
   .empty { color: var(--muted); padding: 10px 0; }
 
+  .lang { margin: 0 0 10px; align-self: flex-start; }
   @media (max-width: 760px) { aside { display: none; } main { padding: 20px; } }
 </style>
 </head>
@@ -99,9 +100,13 @@
 <div class="app">
   <aside>
     <div class="brand"><span class="brand-grid"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>DIY Stream Deck</div>
+    <div class="seg lang" id="lang">
+      <button data-l="en">English</button>
+      <button data-l="ru">Русский</button>
+    </div>
     <nav id="nav"></nav>
     <div class="status-card">
-      <div class="row"><span class="dot" style="background:var(--ok)"></span>Готово всего</div>
+      <div class="row"><span class="dot" style="background:var(--ok)"></span><span data-i18n="total"></span></div>
       <div class="big" id="totalPct">0%</div>
       <div class="bar"><div id="totalBar" style="width:0"></div></div>
       <div class="row" style="margin-top:8px" id="totalCount"></div>
@@ -111,13 +116,13 @@
   <main>
     <header>
       <div>
-        <h1 id="pageTitle">Роадмап</h1>
-        <div class="sub">Обновлено 07.12.2026 · источник: docs/HANDOFF.md, docs/plan.md, git log</div>
+        <h1 id="pageTitle"></h1>
+        <div class="sub"><span data-i18n="updated"></span> <span id="updated">07.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
       </div>
       <div class="seg" id="filter">
-        <button data-f="all" class="active">Все</button>
-        <button data-f="done">Готово</button>
-        <button data-f="open">Осталось</button>
+        <button data-f="all" class="active" data-i18n="f_all"></button>
+        <button data-f="done" data-i18n="f_done"></button>
+        <button data-f="open" data-i18n="f_open"></button>
       </div>
     </header>
 
@@ -125,73 +130,107 @@
     <div id="phases"></div>
 
     <section class="phase" id="questionsBlock">
-      <div class="phase-head"><h2>Открытые вопросы</h2></div>
-      <ul class="questions">
-        <li>Нужна ли друзьям возможность менять код прошивки (arduino-cli + ядро) или хватит готового <code>.uf2</code>?</li>
-        <li>Нужен ли отдельный драйвер Pico (TinyUSB HID + CDC) на чистой Windows 10/11?</li>
-        <li>Минимальные версии Windows и Python для WinRT-пакетов и PySide6.</li>
-        <li>Режим KEY хранит настройки во flash — пересмотреть общий <code>.uf2</code> для всех.</li>
-      </ul>
+      <div class="phase-head"><h2 data-i18n="questions"></h2></div>
+      <ul class="questions" id="questions"></ul>
     </section>
 
-    <div class="hint">Нажмите на этап, чтобы раскрыть подробности. Чтобы обновить роадмап — поправьте массив <code>PHASES</code> в конце файла: <code>status</code> = done / wip / next / todo.</div>
+    <div class="hint" data-i18n="hint"></div>
   </main>
 </div>
 
 <script>
-// Данные роадмапа. Новый этап — добавить объект; закончили — status: "done", commit и date.
+// Данные роадмапа. Тексты — парой ["English", "Русский"].
+// Новый этап — добавить объект; закончили — status: "done", commit и date.
 const PHASES = [
-  { id: "hw", title: "Железо и прошивка", icon: "chip", stages: [
-    { n: "1", title: "Заказ компонентов для прототипа", status: "done", text: "Raspberry Pi Pico + набор для макетирования." },
-    { n: "2", title: "Прошивка: кнопки → serial", status: "done", commit: "6c22729", date: "30.11",
-      text: "Антидребезг 20 мс, строки <code>D&lt;n&gt;</code> / <code>U&lt;n&gt;</code>, 115200, светодиод на нажатие. USB Stack Adafruit TinyUSB (HID + CDC)." },
-    { n: "3", title: "Макет v0 на макетке", status: "done", text: "8 кнопок без подсветки, GP2–GP9 → кнопка → GND, раскладка 2×4." },
-    { n: "4", title: "Режим KEY — HID-клавиатура в прошивке", status: "next",
-      text: "Устройство само шлёт клавиши: работает без программы, в играх и окнах администратора. Настройки — во flash." },
-    { n: "5", title: "Подсветка кнопок", status: "todo", text: "Программа управляет цветом: микрофон выключен, идёт стрим и т.д. Цвета из дизайна уже есть в config.json." },
-    { n: "6", title: "Корпус (3D-печать)", status: "todo", text: "Пластина 1.5 мм, вырезы 14×14 мм, место под Pico и USB." },
-    { n: "7", title: "Финальные детали, пайка и сборка", status: "todo" },
+  { id: "hw", title: ["Hardware and firmware", "Железо и прошивка"], icon: "chip", stages: [
+    { n: "1", title: ["Order prototype parts", "Заказ компонентов для прототипа"], status: "done",
+      text: ["Raspberry Pi Pico + breadboard kit.", "Raspberry Pi Pico + набор для макетирования."] },
+    { n: "2", title: ["Firmware: buttons → serial", "Прошивка: кнопки → serial"], status: "done", commit: "6c22729", date: "30.11",
+      text: ["20 ms debounce, <code>D&lt;n&gt;</code> / <code>U&lt;n&gt;</code> lines at 115200, LED on press. USB Stack Adafruit TinyUSB (HID + CDC).",
+             "Антидребезг 20 мс, строки <code>D&lt;n&gt;</code> / <code>U&lt;n&gt;</code>, 115200, светодиод на нажатие. USB Stack Adafruit TinyUSB (HID + CDC)."] },
+    { n: "3", title: ["Breadboard prototype v0", "Макет v0 на макетке"], status: "done",
+      text: ["8 unlit buttons, GP2–GP9 → button → GND, 2×4 layout.", "8 кнопок без подсветки, GP2–GP9 → кнопка → GND, раскладка 2×4."] },
+    { n: "4", title: ["KEY mode — HID keyboard in firmware", "Режим KEY — HID-клавиатура в прошивке"], status: "next",
+      text: ["The device sends keys itself: works without the app, in games and admin windows. Settings live in flash.",
+             "Устройство само шлёт клавиши: работает без программы, в играх и окнах администратора. Настройки — во flash."] },
+    { n: "5", title: ["Button backlight", "Подсветка кнопок"], status: "todo",
+      text: ["The app drives colors: mic muted, stream live, etc. Design colors are already in config.json.",
+             "Программа управляет цветом: микрофон выключен, идёт стрим и т.д. Цвета из дизайна уже есть в config.json."] },
+    { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
+      text: ["1.5 mm plate, 14×14 mm cutouts, room for Pico and USB.", "Пластина 1.5 мм, вырезы 14×14 мм, место под Pico и USB."] },
+    { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
   ]},
-  { id: "core", title: "Программа: ядро", icon: "code", stages: [
-    { n: "1", title: "Ядро на Python + трей", status: "done", commit: "6c22729", date: "30.11",
-      text: "<code>device</code> (поиск по VID/PID, автопереподключение), <code>config</code>, <code>actions</code>, <code>keys</code>, <code>media</code> (медиасессии Windows)." },
+  { id: "core", title: ["App: core", "Программа: ядро"], icon: "code", stages: [
+    { n: "1", title: ["Python core + tray", "Ядро на Python + трей"], status: "done", commit: "6c22729", date: "30.11",
+      text: ["<code>device</code> (VID/PID lookup, auto-reconnect), <code>config</code>, <code>actions</code>, <code>keys</code>, <code>media</code> (Windows media sessions).",
+             "<code>device</code> (поиск по VID/PID, автопереподключение), <code>config</code>, <code>actions</code>, <code>keys</code>, <code>media</code> (медиасессии Windows)."] },
   ]},
-  { id: "gui", title: "Окно настройки (GUI)", icon: "window", stages: [
-    { n: "1", title: "Каркас окна и трей на Qt", status: "done", commit: "d2c8dc4", date: "30.11", text: "PySide6, боковое меню, тема из токенов, закрытие в трей." },
-    { n: "2", title: "Раздел «Кнопки»", status: "done", commit: "5a75850", date: "30.11",
-      steps: [["2a просмотр", 1], ["2b правка и сохранение", 1]], text: "Сетка 2×4, инспектор, подсветка плитки при реальном нажатии." },
-    { n: "3", title: "Окно выбора действия, запись клавиш", status: "done", commit: "5db41c0", date: "30.11" },
-    { n: "4", title: "Пресеты", status: "done", commit: "072e82b", date: "30.11",
-      steps: [["4a раздел, вкладки, трей", 1], ["4b переключение кнопкой", 1]] },
-    { n: "5", title: "Раздел «Устройство»", status: "done", commit: "4edd4b2", date: "30.11", text: "Порт, статус, тест кнопок с журналом." },
-    { n: "6", title: "Настройки", status: "done", commit: "838ecc8", date: "01.12",
-      steps: [["6a автозапуск, трей, экспорт", 1], ["6b горячие клавиши, COM-порт", 1]] },
-    { n: "7", title: "Макросы", status: "done", commit: "97e4a41", date: "01.12",
-      steps: [["7a ядро и текстовый макрос", 1], ["7b раздел", 1]] },
-    { n: "12", title: "Язык: English / Русский", status: "done", commit: "df417c6", date: "06.12" },
-    { n: "13", title: "Сворачиваемое боковое меню", status: "done", commit: "5ae91a1", date: "07.12" },
-    { n: "14", title: "Перетаскивание шагов макроса", status: "done", commit: "f119993", date: "07.12" },
+  { id: "gui", title: ["Settings window (GUI)", "Окно настройки (GUI)"], icon: "window", stages: [
+    { n: "1", title: ["Window frame and Qt tray", "Каркас окна и трей на Qt"], status: "done", commit: "d2c8dc4", date: "30.11",
+      text: ["PySide6, sidebar, theme from design tokens, close to tray.", "PySide6, боковое меню, тема из токенов, закрытие в трей."] },
+    { n: "2", title: ["Buttons page", "Раздел «Кнопки»"], status: "done", commit: "5a75850", date: "30.11",
+      steps: [[["2a view", "2a просмотр"], 1], [["2b edit and save", "2b правка и сохранение"], 1]],
+      text: ["2×4 grid, inspector, tile lights up on a real press.", "Сетка 2×4, инспектор, подсветка плитки при реальном нажатии."] },
+    { n: "3", title: ["Action picker, key recording", "Окно выбора действия, запись клавиш"], status: "done", commit: "5db41c0", date: "30.11" },
+    { n: "4", title: ["Presets", "Пресеты"], status: "done", commit: "072e82b", date: "30.11",
+      steps: [[["4a page, tabs, tray", "4a раздел, вкладки, трей"], 1], [["4b switch from device", "4b переключение кнопкой"], 1]] },
+    { n: "5", title: ["Device page", "Раздел «Устройство»"], status: "done", commit: "4edd4b2", date: "30.11",
+      text: ["Port, status, button test with a log.", "Порт, статус, тест кнопок с журналом."] },
+    { n: "6", title: ["Settings", "Настройки"], status: "done", commit: "838ecc8", date: "01.12",
+      steps: [[["6a autostart, tray, export", "6a автозапуск, трей, экспорт"], 1], [["6b hotkeys, COM port", "6b горячие клавиши, COM-порт"], 1]] },
+    { n: "7", title: ["Macros", "Макросы"], status: "done", commit: "97e4a41", date: "01.12",
+      steps: [[["7a core and text macro", "7a ядро и текстовый макрос"], 1], [["7b page", "7b раздел"], 1]] },
+    { n: "12", title: ["Language: English / Russian", "Язык: English / Русский"], status: "done", commit: "df417c6", date: "06.12" },
+    { n: "13", title: ["Collapsible sidebar", "Сворачиваемое боковое меню"], status: "done", commit: "5ae91a1", date: "07.12" },
+    { n: "14", title: ["Drag-and-drop macro steps", "Перетаскивание шагов макроса"], status: "done", commit: "f119993", date: "07.12" },
   ]},
-  { id: "int", title: "Интеграции и действия", icon: "plug", stages: [
-    { n: "8a", title: "Звук: мьют микрофона, громкость приложений", status: "done", commit: "3c16c57", date: "01.12" },
-    { n: "8b", title: "OBS (obs-websocket)", status: "done", commit: "1659cf5", date: "03.12", text: "Стрим, запись, сцена, мьют источника." },
-    { n: "8c", title: "Прошивка контроллера из программы", status: "done", commit: "1659cf5", date: "03.12" },
-    { n: "10", title: "Запуск программы, открытие ссылки или папки", status: "done", commit: "4f0076f", date: "04.12" },
-    { n: "—", title: "HTTP-запрос", status: "todo" },
-    { n: "—", title: "DonationAlerts", status: "todo" },
+  { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
+    { n: "8a", title: ["Audio: mic mute, per-app volume", "Звук: мьют микрофона, громкость приложений"], status: "done", commit: "3c16c57", date: "01.12" },
+    { n: "8b", title: ["OBS (obs-websocket)", "OBS (obs-websocket)"], status: "done", commit: "1659cf5", date: "03.12",
+      text: ["Stream, record, scene, source mute.", "Стрим, запись, сцена, мьют источника."] },
+    { n: "8c", title: ["Flash the controller from the app", "Прошивка контроллера из программы"], status: "done", commit: "1659cf5", date: "03.12" },
+    { n: "10", title: ["Launch an app, open a link or folder", "Запуск программы, открытие ссылки или папки"], status: "done", commit: "4f0076f", date: "04.12" },
+    { n: "—", title: ["HTTP request", "HTTP-запрос"], status: "todo" },
+    { n: "—", title: ["DonationAlerts", "DonationAlerts"], status: "todo" },
   ]},
-  { id: "inst", title: "Установка на другой ПК", icon: "box", stages: [
-    { n: "9a", title: "setup.bat / setup.ps1", status: "done", commit: "4271404", date: "03.12", text: "Python, .venv, библиотеки, проверка, ярлык." },
-    { n: "9b", title: "Прошивка без Arduino IDE", status: "done", commit: "6b2059f", date: "03.12", text: "Свой arduino-cli 1.6.0 + ядро arduino-pico 6.4.0." },
-    { n: "9c", title: "Повтор загрузки, если RPI-RP2 не успел", status: "done", commit: "43b3c8d", date: "04.12" },
-    { n: "9d", title: "Запасной готовый .uf2", status: "done", commit: "6e0e07b", date: "04.12" },
-    { n: "9e", title: "Чистая сборка dist/DIYStreamDeck", status: "done", commit: "6e0e07b", date: "04.12" },
-    { n: "9f", title: "README «как собрать свой стримдек»", status: "done", commit: "d154634", date: "04.12" },
-    { n: "11", title: "Понятные ошибки при запуске и работе", status: "done", commit: "6ad335c", date: "05.12" },
-    { n: "—", title: "Загрузка в плату своим arduino-cli", status: "todo", text: "Установка и сборка проверены, загрузка — ещё нет." },
-    { n: "—", title: "Один .exe (PyInstaller)", status: "todo", text: "По желанию. Проверить совместимость с WinRT и PySide6." },
+  { id: "inst", title: ["Install on another PC", "Установка на другой ПК"], icon: "box", stages: [
+    { n: "9a", title: ["setup.bat / setup.ps1", "setup.bat / setup.ps1"], status: "done", commit: "4271404", date: "03.12",
+      text: ["Python, .venv, libraries, check, shortcut.", "Python, .venv, библиотеки, проверка, ярлык."] },
+    { n: "9b", title: ["Flashing without Arduino IDE", "Прошивка без Arduino IDE"], status: "done", commit: "6b2059f", date: "03.12",
+      text: ["Own arduino-cli 1.6.0 + arduino-pico core 6.4.0.", "Свой arduino-cli 1.6.0 + ядро arduino-pico 6.4.0."] },
+    { n: "9c", title: ["Retry upload if RPI-RP2 is late", "Повтор загрузки, если RPI-RP2 не успел"], status: "done", commit: "43b3c8d", date: "04.12" },
+    { n: "9d", title: ["Prebuilt fallback .uf2", "Запасной готовый .uf2"], status: "done", commit: "6e0e07b", date: "04.12" },
+    { n: "9e", title: ["Clean build dist/DIYStreamDeck", "Чистая сборка dist/DIYStreamDeck"], status: "done", commit: "6e0e07b", date: "04.12" },
+    { n: "9f", title: ["README “build your own stream deck”", "README «как собрать свой стримдек»"], status: "done", commit: "d154634", date: "04.12" },
+    { n: "11", title: ["Clear errors on startup and at runtime", "Понятные ошибки при запуске и работе"], status: "done", commit: "6ad335c", date: "05.12" },
+    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "todo",
+      text: ["Install and build are verified, upload is not yet.", "Установка и сборка проверены, загрузка — ещё нет."] },
+    { n: "—", title: ["Single .exe (PyInstaller)", "Один .exe (PyInstaller)"], status: "todo",
+      text: ["Optional. Check compatibility with WinRT and PySide6.", "По желанию. Проверить совместимость с WinRT и PySide6."] },
   ]},
 ];
+
+const QUESTIONS = [
+  ["Do friends need to change the firmware code (arduino-cli + core), or is the prebuilt <code>.uf2</code> enough?",
+   "Нужна ли друзьям возможность менять код прошивки (arduino-cli + ядро) или хватит готового <code>.uf2</code>?"],
+  ["Does the Pico (TinyUSB HID + CDC) need a separate driver on a clean Windows 10/11?",
+   "Нужен ли отдельный драйвер Pico (TinyUSB HID + CDC) на чистой Windows 10/11?"],
+  ["Minimum Windows and Python versions for the WinRT packages and PySide6.",
+   "Минимальные версии Windows и Python для WinRT-пакетов и PySide6."],
+  ["KEY mode stores settings in flash — revisit the shared <code>.uf2</code> for everyone.",
+   "Режим KEY хранит настройки во flash — пересмотреть общий <code>.uf2</code> для всех."],
+];
+
+const UI = {
+  title: ["Roadmap", "Роадмап"], all: ["All sections", "Все разделы"], total: ["Done overall", "Готово всего"],
+  of: ["of", "из"], stages: ["stages", "этапов"], updated: ["Updated", "Обновлено"], source: ["source", "источник"],
+  f_all: ["All", "Все"], f_done: ["Done", "Готово"], f_open: ["Remaining", "Осталось"],
+  done: ["Done", "Готово"], wip: ["In progress", "В работе"], next: ["Next", "Следующий"], todo: ["Later", "Позже"],
+  remaining: ["Remaining", "Осталось"], last: ["Last step", "Последний шаг"], nextStage: ["Next stage", "Следующий этап"],
+  empty: ["No stages", "Нет этапов"], questions: ["Open questions", "Открытые вопросы"],
+  hint: ["Click a stage to expand details. To update the roadmap, edit the <code>PHASES</code> array at the end of this file: <code>status</code> = done / wip / next / todo.",
+         "Нажмите на этап, чтобы раскрыть подробности. Чтобы обновить роадмап — поправьте массив <code>PHASES</code> в конце файла: <code>status</code> = done / wip / next / todo."],
+};
 
 const ICONS = {
   all: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
@@ -202,53 +241,64 @@ const ICONS = {
   box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>',
 };
 const svg = k => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[k]}</svg>`;
-const LABEL = { done: "Готово", wip: "В работе", next: "Следующий", todo: "Позже" };
 const pct = st => st.length ? Math.round(st.filter(s => s.status === "done").length / st.length * 100) : 0;
 
+let lang = localStorage.getItem("roadmap-lang") === "ru" ? "ru" : "en";
 let view = "all", filter = "all";
+const L = v => Array.isArray(v) ? v[lang === "en" ? 0 : 1] : (v || "");
+const t = k => L(UI[k]);
 
 function render() {
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => el.innerHTML = t(el.dataset.i18n));
+  document.querySelectorAll("#lang button").forEach(b => b.classList.toggle("active", b.dataset.l === lang));
+  document.getElementById("questions").innerHTML = QUESTIONS.map(q => `<li>${L(q)}</li>`).join("");
+
   const all = PHASES.flatMap(p => p.stages);
   const done = all.filter(s => s.status === "done").length;
   document.getElementById("totalPct").textContent = pct(all) + "%";
   document.getElementById("totalBar").style.width = pct(all) + "%";
-  document.getElementById("totalCount").textContent = `${done} из ${all.length} этапов`;
+  document.getElementById("totalCount").textContent = `${done} ${t("of")} ${all.length} ${t("stages")}`;
 
-  const navItems = [{ id: "all", title: "Все разделы", icon: "all", stages: all }, ...PHASES];
+  const navItems = [{ id: "all", title: UI.all, icon: "all", stages: all }, ...PHASES];
   document.getElementById("nav").innerHTML = navItems.map(p =>
-    `<button class="nav ${view === p.id ? "active" : ""}" data-v="${p.id}">${svg(p.icon)}${p.title}<span class="count">${pct(p.stages)}%</span></button>`).join("");
+    `<button class="nav ${view === p.id ? "active" : ""}" data-v="${p.id}">${svg(p.icon)}${L(p.title)}<span class="count">${pct(p.stages)}%</span></button>`).join("");
 
   const next = all.find(s => s.status === "next" || s.status === "wip");
-  const last = all.filter(s => s.date).sort((a, b) => b.date.split(".").reverse().join() > a.date.split(".").reverse().join() ? 1 : -1)[0];
+  const key = d => d.split(".").reverse().join(".");  // ДД.ММ → ММ.ДД для сравнения
+  const last = all.filter(s => s.date).reduce((a, b) => !a || key(b.date) >= key(a.date) ? b : a, null);
   document.getElementById("summary").innerHTML = `
-    <div class="tile"><div class="label">Готово</div><div class="val" style="color:var(--ok)">${done}</div></div>
-    <div class="tile"><div class="label">Осталось</div><div class="val">${all.length - done}</div></div>
-    <div class="tile"><div class="label">Последний шаг · ${last ? last.date : ""}</div><div class="val" style="font-size:15px">${last ? last.title : "—"}</div></div>
-    <div class="tile next-tile"><div class="label">Следующий этап</div><div class="val">${next ? next.title : "—"}</div></div>`;
+    <div class="tile"><div class="label">${t("done")}</div><div class="val" style="color:var(--ok)">${done}</div></div>
+    <div class="tile"><div class="label">${t("remaining")}</div><div class="val">${all.length - done}</div></div>
+    <div class="tile"><div class="label">${t("last")} · ${last ? last.date : ""}</div><div class="val" style="font-size:15px">${last ? L(last.title) : "—"}</div></div>
+    <div class="tile next-tile"><div class="label">${t("nextStage")}</div><div class="val">${next ? L(next.title) : "—"}</div></div>`;
 
   const shown = view === "all" ? PHASES : PHASES.filter(p => p.id === view);
-  document.getElementById("pageTitle").textContent = view === "all" ? "Роадмап" : shown[0].title;
+  document.getElementById("pageTitle").textContent = view === "all" ? t("title") : L(shown[0].title);
+  document.title = "DIY Stream Deck — " + t("title").toLowerCase();
   document.getElementById("questionsBlock").style.display = view === "all" || view === "inst" ? "" : "none";
   document.getElementById("phases").innerHTML = shown.map(p => {
     const st = p.stages.filter(s => filter === "all" || (filter === "done") === (s.status === "done"));
     return `<section class="phase">
-      <div class="phase-head"><h2>${p.title}</h2><div class="bar"><div style="width:${pct(p.stages)}%"></div></div><span class="pct">${pct(p.stages)}%</span></div>
-      <div class="timeline">${st.length ? st.map(stage).join("") : '<div class="empty">Нет этапов</div>'}</div>
+      <div class="phase-head"><h2>${L(p.title)}</h2><div class="bar"><div style="width:${pct(p.stages)}%"></div></div><span class="pct">${pct(p.stages)}%</span></div>
+      <div class="timeline">${st.length ? st.map(stage).join("") : `<div class="empty">${t("empty")}</div>`}</div>
     </section>`;
   }).join("");
 }
 
 function stage(s) {
-  const steps = s.steps ? `<div class="steps">${s.steps.map(([t, d]) => `<span class="step ${d ? "done" : ""}">${d ? "✓ " : ""}${t}</span>`).join("")}</div>` : "";
-  const details = s.text || steps ? `<div class="details">${s.text || ""}${steps}</div>` : "";
+  const steps = s.steps ? `<div class="steps">${s.steps.map(([x, d]) => `<span class="step ${d ? "done" : ""}">${d ? "✓ " : ""}${L(x)}</span>`).join("")}</div>` : "";
+  const details = s.text || steps ? `<div class="details">${L(s.text)}${steps}</div>` : "";
   return `<div class="stage ${s.status}">
     <div class="stage-top">
-      <span class="num">${s.n}</span><span class="title">${s.title}</span><span class="pill ${s.status}">${LABEL[s.status]}</span>
+      <span class="num">${s.n}</span><span class="title">${L(s.title)}</span><span class="pill ${s.status}">${t(s.status)}</span>
       <span class="meta">${s.commit ? `<span>${s.commit}</span>` : ""}${s.date ? `<span>${s.date}</span>` : ""}</span>
     </div>${details}</div>`;
 }
 
 document.addEventListener("click", e => {
+  const lb = e.target.closest("#lang button");
+  if (lb) { lang = lb.dataset.l; localStorage.setItem("roadmap-lang", lang); render(); return; }
   const nav = e.target.closest(".nav");
   if (nav) { view = nav.dataset.v; render(); return; }
   const f = e.target.closest("#filter button");
