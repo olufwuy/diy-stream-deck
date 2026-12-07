@@ -12,10 +12,10 @@ import copy
 import logging
 from typing import Callable, Optional
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
-                               QScrollArea, QVBoxLayout, QWidget)
+                               QGraphicsDropShadowEffect, QScrollArea, QVBoxLayout, QWidget)
 
 import keys
 import macros
@@ -45,9 +45,32 @@ def new_step(kind: str) -> dict:
             "delay": {"type": "delay", "ms": 200}}[kind]
 
 
-UP_SVG = icons.LINE.format('<path d="m6 15 6-6 6 6"/>')
-DOWN_SVG = icons.LINE.format('<path d="m6 9 6 6 6-6"/>')
 CLOSE_SVG = icons.LINE.format('<path d="M6 6l12 12M18 6 6 18"/>')
+
+
+GRIP_SIZE = QSize(16, 24)
+GRIP_DOT = 2            # диаметр точки, px
+GRIP_GAP = 5            # шаг между точками, px
+SCROLL_EDGE = 40        # у края области (px) начинается автопрокрутка
+SCROLL_STEP = 14
+SCROLL_MS = 30
+ANIM_MS = 150           # перестановка шагов и «посадка» карточки в гнездо; 0 — без анимации
+SHADOW_BLUR = 24
+SHADOW_DY = 6
+
+
+def target_index(centers: list[float], edge: float, index: int, direction: int) -> int:
+    """Куда сдвинуть перетаскиваемую карточку: centers — центры по Y всех карточек сверху вниз (как сейчас лежат),
+    index — где перетаскиваемая сейчас, direction — куда движется (+1 вниз, -1 вверх, 0 — стоит), edge — передний
+    край карточки по ходу движения (нижний при +1, верхний при -1). Карточка меняется с соседом, когда её
+    передний край проходит середину соседа; краёв всегда достаточно, чтобы дойти до первого и последнего места."""
+    if direction > 0:
+        while index + 1 < len(centers) and edge > centers[index + 1]:
+            index += 1
+    elif direction < 0:
+        while index > 0 and edge < centers[index - 1]:
+            index -= 1
+    return index
 
 
 def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
@@ -81,12 +104,97 @@ def plural(n: int, one: str, many: str, few: str = "") -> str:
     return many
 
 
+class StepGrip(QWidget):
+    """Ручка перетаскивания шага (шесть точек). Мышь захвачена ручкой, пока кнопка нажата; Esc отменяет."""
+
+    started = Signal()
+    moved = Signal(float)
+    finished = Signal(bool)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("StepGrip")
+        self.setFixedSize(GRIP_SIZE)
+        self.setCursor(Qt.OpenHandCursor)
+        self.setToolTip(tr("Drag to reorder (Alt+↑/↓)"))
+        self._hover = False
+        self._dragging = False
+
+    def is_dragging(self) -> bool:
+        return self._dragging
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor(theme.TEXT_2 if self._hover or self._dragging else theme.TEXT_3))
+        width = GRIP_GAP + GRIP_DOT
+        height = 2 * GRIP_GAP + GRIP_DOT
+        x0 = (self.width() - width) / 2
+        y0 = (self.height() - height) / 2
+        for col in range(2):
+            for line in range(3):
+                painter.drawEllipse(int(x0 + col * GRIP_GAP), int(y0 + line * GRIP_GAP), GRIP_DOT, GRIP_DOT)
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() != Qt.LeftButton:
+            return
+        self._dragging = True
+        self.setCursor(Qt.ClosedHandCursor)
+        self.grabMouse()
+        self.grabKeyboard()
+        self.update()
+        self.started.emit()
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._dragging:
+            self.moved.emit(event.globalPosition().y())
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._dragging and event.button() == Qt.LeftButton:
+            self._end(True)
+
+    def keyPressEvent(self, event) -> None:
+        if self._dragging and event.key() == Qt.Key_Escape:
+            self._end(False)
+        else:
+            event.accept()
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.UngrabMouse and self._dragging:
+            self._end(False)
+        return super().event(event)
+
+    def cancel(self) -> None:
+        if self._dragging:
+            self._end(False)
+
+    def _end(self, commit: bool) -> None:
+        self._dragging = False
+        self.setCursor(Qt.OpenHandCursor)
+        self.releaseMouse()
+        self.releaseKeyboard()
+        self.update()
+        self.finished.emit(commit)
+
+
 class StepRow(QFrame):
-    """Один шаг макроса: номер, тип, кнопки ↑ ↓ ✕ и поле значения."""
+    """Один шаг макроса: номер, тип, кнопка ✕, ручка перетаскивания и поле значения."""
 
     changed = Signal(bool)       # True — правка текста/клавиш (сохранить с паузой), False — сразу
-    move_requested = Signal(int)
+    move_requested = Signal(int)     # Alt+↑ / Alt+↓ в карточке
     remove_requested = Signal()
+    drag_started = Signal()
+    drag_moved = Signal(float)       # глобальная Y курсора
+    drag_finished = Signal(bool)     # True — отпустили (сохранить), False — отменили (Esc, потеря захвата)
 
     def __init__(self, step: dict):
         super().__init__()
@@ -100,11 +208,16 @@ class StepRow(QFrame):
         head.addWidget(self._number)
         head.addWidget(_label(step_title(self.kind), "Chip"))
         head.addStretch()
-        self._up = self._tool(UP_SVG, tr("Move up"), lambda: self.move_requested.emit(-1))
-        self._down = self._tool(DOWN_SVG, tr("Move down"), lambda: self.move_requested.emit(1))
-        remove = self._tool(CLOSE_SVG, tr("Delete step"), self.remove_requested.emit)
-        for b in (self._up, self._down, remove):
-            head.addWidget(b)
+        head.addWidget(self._tool(CLOSE_SVG, tr("Delete step"), self.remove_requested.emit))
+        self.grip = StepGrip()
+        self.grip.started.connect(self.drag_started)
+        self.grip.moved.connect(self.drag_moved)
+        self.grip.finished.connect(self.drag_finished)
+        head.addWidget(self.grip)
+        for key, delta in (("Alt+Up", -1), ("Alt+Down", 1)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(lambda d=delta: self.move_requested.emit(d))
 
         self._error = _label(name="FieldError")
         self._error.hide()
@@ -171,8 +284,10 @@ class StepRow(QFrame):
 
     def set_position(self, index: int, total: int) -> None:
         self._number.setText(str(index + 1))
-        self._up.setEnabled(index > 0)
-        self._down.setEnabled(index < total - 1)
+
+    def set_dragging(self, on: bool) -> None:
+        self.setProperty("dragging", "true" if on else "false")
+        _repolish(self)
 
     def value(self) -> Optional[dict]:
         """Шаг для config.json или None, если в нём ошибка (ошибка тут же показывается)."""
@@ -264,6 +379,19 @@ class MacrosPage(QWidget):
         self._error: Optional[str] = None
         self._selected: Optional[str] = None
         self._rows: list[StepRow] = []
+        self._drag_row: Optional[StepRow] = None
+        self._holder: Optional[QFrame] = None          # гнездо на месте перетаскиваемой карточки
+        self._drag_last_top = 0                        # прошлая верхняя граница карточки — по ней направление
+        self._grab_dy = 0                              # смещение точки захвата от верха карточки
+        self._anims: dict = {}                         # анимации сдвига соседей: виджет -> анимация
+        self._settle_row: Optional[StepRow] = None     # карточка, едущая в гнездо после отпускания
+        self._settle_anim: Optional[QPropertyAnimation] = None
+        self._instant = False
+        self._drag_start_order: list[StepRow] = []
+        self._drag_y = 0.0
+        self._scroll_timer = QTimer(self)
+        self._scroll_timer.setInterval(SCROLL_MS)
+        self._scroll_timer.timeout.connect(self._autoscroll)
         self._sent_steps: Optional[list] = None   # что мы сами последним записали — своё сохранение не перерисовываем
         self._pending = False
         self._save_timer = QTimer(self)
@@ -377,6 +505,7 @@ class MacrosPage(QWidget):
         editor_scroll = QScrollArea()
         editor_scroll.setObjectName("PresetsScroll")
         editor_scroll.setWidget(content)
+        self._editor_scroll = editor_scroll
         editor_scroll.setWidgetResizable(True)
         editor_scroll.setFrameShape(QFrame.NoFrame)
         editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -399,6 +528,8 @@ class MacrosPage(QWidget):
     def set_config(self, data: dict, error: Optional[str]) -> None:
         self._data = data
         self._error = error
+        if error:
+            self._cancel_drag()
         all_ids = macros.ids(data)
         if self._selected not in all_ids:
             self._selected = all_ids[0] if all_ids else None
@@ -474,7 +605,9 @@ class MacrosPage(QWidget):
     # --- шаги ---
 
     def _build_steps(self, steps: list) -> None:
+        self._cancel_drag()
         for row in self._rows:
+            self._steps.removeWidget(row)
             row.hide()
             row.deleteLater()
         self._rows = []
@@ -487,6 +620,9 @@ class MacrosPage(QWidget):
         row.changed.connect(self._on_step_changed)
         row.move_requested.connect(lambda delta, r=row: self._move(r, delta))
         row.remove_requested.connect(lambda r=row: self._remove(r))
+        row.drag_started.connect(lambda r=row: self._drag_begin(r))
+        row.drag_moved.connect(lambda y, r=row: self._drag_move(r, y))
+        row.drag_finished.connect(lambda commit, r=row: self._drag_end(r, commit))
         self._rows.append(row)
         self._steps.addWidget(row)
         return row
@@ -503,6 +639,7 @@ class MacrosPage(QWidget):
         return values
 
     def _add_step(self, kind: str) -> None:
+        self._cancel_drag()
         row = self._append_row(new_step(kind))
         self._renumber()
         self._save_now()
@@ -512,18 +649,235 @@ class MacrosPage(QWidget):
             row.focus_value()
 
     def _move(self, row: StepRow, delta: int) -> None:
+        if self._drag_row is not None:
+            return
+        self._finish_all()
         index = self._rows.index(row)
         target = index + delta
         if not 0 <= target < len(self._rows):
             return
-        self._rows.insert(target, self._rows.pop(index))
-        self._steps.removeWidget(row)
-        self._steps.insertWidget(target, row)
+
+        def change() -> None:
+            self._rows.insert(target, self._rows.pop(index))
+            self._steps.removeWidget(row)
+            self._steps.insertWidget(target, row)
+
+        self._flip(change)
         self._renumber()
         self._save_now()
 
+    # --- перетаскивание ---
+
+    def _layout_widgets(self) -> list:
+        return [self._steps.itemAt(i).widget() for i in range(self._steps.count()) if self._steps.itemAt(i).widget()]
+
+    def _stop_anims(self) -> None:
+        anims = list(self._anims.values())
+        self._anims.clear()
+        for anim in anims:
+            anim.stop()
+
+    def _animate(self, widget: QWidget, start: QPoint, end: QPoint, on_done=None) -> QPropertyAnimation:
+        anim = QPropertyAnimation(widget, b"pos", widget)      # родитель — сам виджет: умрёт вместе с ним
+        anim.setDuration(ANIM_MS)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.setStartValue(start)
+        anim.setEndValue(end)
+        if on_done:
+            anim.finished.connect(on_done)
+        anim.start(QPropertyAnimation.DeleteWhenStopped)
+        return anim
+
+    def _anim_done(self, widget: QWidget) -> None:
+        """Сдвиг соседа закончился; когда закончились все — выровнять по layout (мог быть relayout посреди анимации)."""
+        if self._anims.pop(widget, None) is not None and not self._anims:
+            self._snap()
+
+    def _flip(self, change: Callable[[], None]) -> None:
+        """FLIP: запомнить позиции, переставить в layout, плавно довезти виджеты со старых мест на новые."""
+        self._stop_anims()
+        before = {w: w.pos() for w in self._layout_widgets()}
+        change()
+        self._steps.activate()
+        if ANIM_MS <= 0 or self._instant or not self.isVisible():
+            return
+        for widget in self._layout_widgets():
+            old = before.get(widget)
+            new = widget.pos()
+            if old is None or old == new:
+                continue
+            widget.move(old)
+            self._anims[widget] = self._animate(widget, old, new, lambda w=widget: self._anim_done(w))
+
+    def _snap(self) -> None:
+        """Все виджеты списка — ровно на места, назначенные layout."""
+        self._steps.activate()
+        for i in range(self._steps.count()):
+            item = self._steps.itemAt(i)
+            widget = item.widget()
+            if widget is not None and widget.geometry() != item.geometry():
+                widget.setGeometry(item.geometry())
+
+    def _drag_begin(self, row: StepRow) -> None:
+        self._finish_all()                 # предыдущая «посадка» ещё едет — завершить сразу
+        self.flush()                       # накопленный текст сохраняем с исходным порядком
+        self._drag_row = row
+        self._drag_start_order = list(self._rows)
+        self._drag_y = float(row.grip.mapToGlobal(row.grip.rect().center()).y())
+        self._drag_last_top = row.y()
+        # карточка выходит из layout, на её месте — гнездо той же высоты
+        holder = QFrame()
+        holder.setObjectName("StepPlaceholder")
+        holder.setFixedHeight(row.height())
+        index = self._rows.index(row)
+        self._steps.removeWidget(row)
+        self._steps.insertWidget(index, holder)
+        holder.setParent(row.parentWidget())
+        self._holder = holder
+        self._steps.activate()
+        holder.show()
+        self._grab_dy = row.parentWidget().mapFromGlobal(QPoint(0, int(self._drag_y))).y() - row.y()
+        effect = QGraphicsDropShadowEffect(row)
+        effect.setBlurRadius(SHADOW_BLUR)
+        effect.setOffset(0, SHADOW_DY)
+        effect.setColor(QColor(theme.DRAG_SHADOW))
+        row.setGraphicsEffect(effect)
+        row.set_dragging(True)
+        row.raise_()
+        self._scroll_timer.start()
+
+    def _reorder(self, row: StepRow, index: int) -> None:
+        """Гнездо и позиция карточки в _rows — на index; соседи плавно переезжают."""
+        holder = self._holder
+
+        def change() -> None:
+            self._rows.insert(index, self._rows.pop(self._rows.index(row)))
+            self._steps.removeWidget(holder)
+            self._steps.insertWidget(index, holder)
+
+        self._flip(change)
+        self._renumber()
+
+    def _drag_move(self, row: StepRow, global_y: float) -> None:
+        if row is not self._drag_row or self._holder is None:
+            return
+        self._drag_y = global_y
+        geo = self._steps.geometry()
+        local = row.parentWidget().mapFromGlobal(QPoint(0, int(global_y))).y()
+        top = max(geo.top(), min(local - self._grab_dy, geo.bottom() + 1 - row.height()))
+        slot = self._steps.itemAt(self._steps.indexOf(self._holder)).geometry()      # X и ширина — по гнезду
+        row.setGeometry(slot.x(), top, slot.width(), row.height())
+        direction = (top > self._drag_last_top) - (top < self._drag_last_top)
+        self._drag_last_top = top
+        if len(self._rows) < 2 or direction == 0:
+            return
+        centers = [self._steps.itemAt(i).geometry().center().y() for i in range(self._steps.count())]
+        index = self._rows.index(row)
+        edge = top + row.height() if direction > 0 else top
+        target = target_index(centers, edge, index, direction)
+        if target != index:
+            self._reorder(row, target)
+
+    def _drag_end(self, row: StepRow, commit: bool) -> None:
+        if row is not self._drag_row:
+            return
+        self._scroll_timer.stop()
+        self._drag_row = None
+        row.set_dragging(False)
+        if not commit:
+            self._reorder(row, self._drag_start_order.index(row))
+        self._settle(row)
+        if (commit and self._rows != self._drag_start_order) or self._pending:
+            self._save_now()
+
+    def _settle(self, row: StepRow) -> None:
+        """Карточка едет в гнездо; по приезду встаёт в layout вместо него."""
+        if ANIM_MS <= 0 or self._instant or not self.isVisible():
+            self._finalize(row)
+            return
+        self._steps.activate()
+        target = self._steps.itemAt(self._steps.indexOf(self._holder)).geometry().topLeft()
+        self._settle_row = row
+        self._settle_anim = self._animate(row, row.pos(), target, self._on_settled)
+
+    def _on_settled(self) -> None:
+        row = self._settle_row
+        if row is not None:
+            self._settle_row = None
+            self._settle_anim = None
+            self._finalize(row)
+
+    def _finalize(self, row: StepRow) -> None:
+        """Карточка — на место гнезда в layout, тень снята, гнездо удалено."""
+        self._stop_anims()
+        row.setGraphicsEffect(None)
+        holder = self._holder
+        self._holder = None
+        if holder is not None:
+            index = self._steps.indexOf(holder)
+            self._steps.removeWidget(holder)
+            holder.hide()
+            holder.deleteLater()
+            if index >= 0 and self._steps.indexOf(row) < 0:
+                self._steps.insertWidget(index, row)
+        self._snap()
+
+    def _finish_all(self) -> None:
+        """Мгновенно завершить «посадку» и сдвиги соседей."""
+        row, anim = self._settle_row, self._settle_anim
+        self._settle_row = self._settle_anim = None
+        self._stop_anims()
+        if anim is not None:
+            anim.stop()
+        if row is not None:
+            self._finalize(row)
+        elif self._holder is not None and self._drag_row is None:
+            self._finalize_orphan()
+        self._snap()
+
+    def _finalize_orphan(self) -> None:
+        holder = self._holder
+        self._holder = None
+        self._steps.removeWidget(holder)
+        holder.hide()
+        holder.deleteLater()
+
+    def hideEvent(self, event) -> None:
+        super().hideEvent(event)
+        self._cancel_drag()
+
+    def _cancel_drag(self) -> None:
+        """Перетаскивание и анимации — прекратить сразу, без плавности (скрытие, ошибка, перестройка, удаление)."""
+        self._instant = True
+        try:
+            row = self._drag_row
+            if row is not None:
+                row.grip.cancel()
+                if self._drag_row is row:        # ручка уже не держала мышь
+                    self._drag_end(row, False)
+            self._finish_all()
+        finally:
+            self._instant = False
+
+    def _autoscroll(self) -> None:
+        if self._drag_row is None:
+            return
+        area = self._editor_scroll
+        top = area.viewport().mapToGlobal(area.viewport().rect().topLeft()).y()
+        bottom = top + area.viewport().height()
+        bar = area.verticalScrollBar()
+        if self._drag_y < top + SCROLL_EDGE:
+            bar.setValue(bar.value() - SCROLL_STEP)
+        elif self._drag_y > bottom - SCROLL_EDGE:
+            bar.setValue(bar.value() + SCROLL_STEP)
+        else:
+            return
+        self._drag_move(self._drag_row, self._drag_y)
+
     def _remove(self, row: StepRow) -> None:
+        self._cancel_drag()
         self._rows.remove(row)
+        self._steps.removeWidget(row)
         row.hide()
         row.deleteLater()
         self._renumber()
@@ -552,6 +906,9 @@ class MacrosPage(QWidget):
         self._save()
 
     def _save(self) -> None:
+        if self._drag_row is not None:
+            self._pending = True           # посреди перетаскивания порядок промежуточный — запишем после
+            return
         self._pending = False
         macro_id = self._selected
         if macro_id is None or self._error:

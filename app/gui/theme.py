@@ -23,6 +23,7 @@ TEXT = "#ECEDEF"
 TEXT_2 = "#A2A8B1"        # вторичный
 TEXT_3 = "#7D848E"        # подписи
 
+DRAG_SHADOW = "#B3000000"   # тень поднятой карточки (ARGB)
 ACCENT = "#8EA6FF"
 ACCENT_HOVER = "#B4C4FF"
 ON_ACCENT = "#0F1012"
@@ -464,6 +465,9 @@ QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; im
 }}
 #StepTool:hover {{ background: {BG_SELECTED}; }}
 #StepTool:disabled {{ background: transparent; }}
+#StepRow[dragging="true"] {{ background: {BG_SELECTED}; border: 1px solid {ACCENT}; }}
+#StepGrip {{ background: transparent; }}
+#StepPlaceholder {{ background: transparent; border: 1px dashed {ACCENT}; border-radius: 10px; }}
 QSpinBox {{
     min-height: 34px; min-width: 120px;
     padding: 0 10px;

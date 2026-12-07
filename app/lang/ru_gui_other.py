@@ -179,8 +179,7 @@ RU = {
     "Could not save: {error}": "Не удалось сохранить: {error}",
 
     # macros_page.py
-    "Move up": "Выше",
-    "Move down": "Ниже",
+    "Drag to reorder (Alt+↑/↓)": "Перетащите, чтобы изменить порядок (Alt+↑/↓)",
     "Delete step": "Удалить шаг",
     "Press…": "Нажмите…",
     "The text to be typed": "Текст, который будет напечатан",
