@@ -17,6 +17,7 @@ from i18n import tr
 from gui.tray_icon import status_text
 
 SIDEBAR_WIDTH = 210
+SIDEBAR_COLLAPSED_WIDTH = 64
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,9 @@ class StatusCard(QFrame):
         self.setCursor(Qt.PointingHandCursor)
         self._dot = QLabel()
         self._dot.setFixedSize(8, 8)
+        self._compact = False
+        self._color = ""
+        self._config_error = None
         self._title = QLabel()
         self._title.setObjectName("StatusTitle")
         self._detail = QLabel()
@@ -62,26 +66,57 @@ class StatusCard(QFrame):
         top = QHBoxLayout()
         top.setSpacing(8)
         top.addWidget(self._dot)
-        top.addWidget(self._title)
-        top.addStretch()
+        top.addWidget(self._title, 1)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(4)
         layout.addLayout(top)
         layout.addWidget(self._detail)
+        self._top = top
         self.set_state(None, None)
+
+    def is_compact(self) -> bool:
+        return self._compact
+
+    def set_compact(self, compact: bool) -> None:
+        """Компактный вид для свёрнутого меню: только цветная точка, детали — в подсказке."""
+        self._compact = compact
+        self._title.setVisible(not compact)
+        self._detail.setVisible(not compact)
+        size = 10 if compact else 8
+        self._dot.setFixedSize(size, size)
+        self._dot.setStyleSheet(f"background: {self._color}; border-radius: {size // 2}px;")
+        self._top.setSpacing(0 if compact else 8)
+        self._top.setAlignment(self._dot, Qt.AlignHCenter if compact else Qt.AlignLeft)
+        self.setProperty("compact", compact)
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self._update_tooltip()
+
+    def _update_tooltip(self) -> None:
+        if self._compact:
+            tip = f"{self._title.text()} · {self._detail.text()}"
+            if self._config_error:
+                tip += "\n" + self._config_error
+            self.setToolTip(tip)
+            self.setAccessibleName(tip)
+        else:
+            self.setToolTip(self._config_error or "")
+            self.setAccessibleName("")
 
     def set_state(self, port: Optional[str], config_error: Optional[str]) -> None:
         color, _ = status_text(port, config_error)
-        self._dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
+        self._color = color
+        self._config_error = config_error
+        self._dot.setStyleSheet(f"background: {color}; border-radius: {self._dot.width() // 2}px;")
         if port is None:
             self._title.setText(tr("No connection"))
             self._detail.setText(tr("Looking for Pico…"))
         else:
             self._title.setText(tr("Error in config.json") if config_error else tr("Connected"))
             self._detail.setText(f"Pico · {port}")
-        self.setToolTip(config_error or "")
+        self._update_tooltip()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
@@ -158,11 +193,24 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(12, 16, 12, 16)
         side.setSpacing(2)
+        self._sidebar = sidebar
+        self._collapsed = False
+
+        self.sidebar_toggle = QPushButton()
+        self.sidebar_toggle.setObjectName("SidebarToggle")
+        self.sidebar_toggle.setCursor(Qt.PointingHandCursor)
+        self.sidebar_toggle.setIcon(icons.icon("sidebar"))
+        self.sidebar_toggle.setIconSize(QSize(18, 18))
+        self.sidebar_toggle.setFixedSize(40, 32)
+        self.sidebar_toggle.clicked.connect(lambda: self.set_sidebar_collapsed(not self._collapsed))
+        side.addWidget(self.sidebar_toggle, 0, Qt.AlignLeft)
+        side.addSpacing(6)
 
         self._stack = QStackedWidget()
         self._nav = QButtonGroup(self)
         self._nav.setExclusive(True)
         self._index: dict[str, int] = {}
+        self._nav_buttons: list[tuple[QPushButton, str]] = []
         for i, section in enumerate(SECTIONS):
             button = QPushButton("   " + tr(section.title))   # пробелы — отступ 12 px от иконки, как в макете
             button.setObjectName("NavButton")
@@ -171,6 +219,7 @@ class MainWindow(QMainWindow):
             button.setIcon(icons.icon(section.key))
             button.setIconSize(QSize(18, 18))
             self._nav.addButton(button, i)
+            self._nav_buttons.append((button, tr(section.title)))
             side.addWidget(button)
             self._stack.addWidget(PlaceholderPage(section))
             self._index[section.key] = i
@@ -194,6 +243,7 @@ class MainWindow(QMainWindow):
 
         self.show_section("buttons")
         self._restore_geometry()
+        self.set_sidebar_collapsed(self._load_sidebar_collapsed(), save=False)
 
     # --- публичное ---
 
@@ -201,6 +251,29 @@ class MainWindow(QMainWindow):
         index = self._index[key]
         self._nav.button(index).setChecked(True)
         self._stack.setCurrentIndex(index)
+
+    def sidebar_collapsed(self) -> bool:
+        return self._collapsed
+
+    def set_sidebar_collapsed(self, collapsed: bool, save: bool = True) -> None:
+        """Свернуть боковое меню до иконок / развернуть обратно (мгновенно, запоминается)."""
+        collapsed = bool(collapsed)
+        self._collapsed = collapsed
+        self._sidebar.setFixedWidth(SIDEBAR_COLLAPSED_WIDTH if collapsed else SIDEBAR_WIDTH)
+        for button, title in self._nav_buttons:
+            # пробелы — отступ 12 px от иконки, как в макете
+            button.setText("" if collapsed else "   " + title)
+            button.setToolTip(title if collapsed else "")
+            button.setAccessibleName(title if collapsed else "")
+            button.setProperty("collapsed", collapsed)
+            button.style().unpolish(button)
+            button.style().polish(button)
+        toggle_tip = tr("Expand menu") if collapsed else tr("Collapse menu")
+        self.sidebar_toggle.setToolTip(toggle_tip)
+        self.sidebar_toggle.setAccessibleName(toggle_tip)
+        self.status_card.set_compact(collapsed)
+        if save:
+            QSettings().setValue("window/sidebar_collapsed", collapsed)
 
     def set_page(self, key: str, page: QWidget) -> None:
         """Заменить пустой раздел настоящим."""
@@ -250,6 +323,13 @@ class MainWindow(QMainWindow):
 
     def _save_geometry(self) -> None:
         QSettings().setValue("window/geometry", self.saveGeometry())
+
+    @staticmethod
+    def _load_sidebar_collapsed() -> bool:
+        value = QSettings().value("window/sidebar_collapsed", False)
+        if isinstance(value, str):
+            return value.strip().lower() == "true"
+        return bool(value)
 
     def _restore_geometry(self) -> None:
         geometry = QSettings().value("window/geometry")

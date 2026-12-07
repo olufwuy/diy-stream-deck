@@ -92,6 +92,13 @@ QWidget {{
 #NavButton:hover {{ background: {BG_CARD}; color: {TEXT}; }}
 #NavButton:checked {{ background: {BG_SELECTED}; color: {TEXT}; font-weight: 500; }}
 #NavButton:focus {{ outline: none; }}
+#NavButton[collapsed="true"] {{ padding: 0; text-align: center; }}
+#SidebarToggle {{
+    border: 0; border-radius: 8px;
+    background: transparent;
+}}
+#SidebarToggle:hover {{ background: {BG_CARD}; }}
+#SidebarToggle:focus {{ outline: none; }}
 
 #StatusCard {{
     border: 1px solid {BORDER};
@@ -99,6 +106,7 @@ QWidget {{
     background: transparent;
 }}
 #StatusCard:hover {{ background: {BG_CARD}; }}
+#StatusCard[compact="true"] {{ border: 0; }}
 #StatusTitle {{ font-size: 13px; font-weight: 500; background: transparent; }}
 #StatusDetail {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 

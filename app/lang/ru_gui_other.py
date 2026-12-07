@@ -2,6 +2,9 @@
 горячие клавиши. (Разделы «Кнопки» и окно выбора действия — в ru_gui_buttons.py.)"""
 
 RU = {
+    # window.py: боковое меню
+    "Collapse menu": "Свернуть меню",
+    "Expand menu": "Развернуть меню",
     # window.py: разделы
     "Integrations": "Интеграции",
     "Settings": "Настройки",
