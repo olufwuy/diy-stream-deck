@@ -199,7 +199,7 @@ class MainWindow(QMainWindow):
         self.sidebar_toggle = QPushButton()
         self.sidebar_toggle.setObjectName("SidebarToggle")
         self.sidebar_toggle.setCursor(Qt.PointingHandCursor)
-        self.sidebar_toggle.setIcon(icons.icon("sidebar"))
+        self.sidebar_toggle.setIcon(icons.icon("sidebar", color=theme.TEXT_3, active_color=theme.TEXT_2))
         self.sidebar_toggle.setIconSize(QSize(18, 18))
         self.sidebar_toggle.setFixedSize(40, 32)
         self.sidebar_toggle.clicked.connect(lambda: self.set_sidebar_collapsed(not self._collapsed))

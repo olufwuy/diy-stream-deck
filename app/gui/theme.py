@@ -95,10 +95,10 @@ QWidget {{
 #NavButton:focus {{ outline: none; }}
 #NavButton[collapsed="true"] {{ padding: 0; text-align: center; }}
 #SidebarToggle {{
-    border: 0; border-radius: 8px;
+    border: 1px solid transparent; border-radius: 8px;
     background: transparent;
 }}
-#SidebarToggle:hover {{ background: {BG_CARD}; }}
+#SidebarToggle:hover {{ border-color: {DIVIDER}; }}
 #SidebarToggle:focus {{ outline: none; }}
 
 #StatusCard {{
