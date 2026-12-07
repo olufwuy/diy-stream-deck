@@ -51,6 +51,8 @@ py app/test_obs.py                      # самопроверки на assert, 
 | `core-implementer` | sonnet | ядро `app/*.py` и самопроверки `app/test_*.py` по готовому плану |
 | `gui-implementer` | sonnet | интерфейс `app/gui/` по готовому плану и дизайну |
 | `firmware-implementer` | sonnet | прошивка `firmware/streamdeck/` и сторона протокола на ПК |
+| `i18n-manager` | sonnet | русские переводы новых строк (app/lang/ru_*.py), упал test_i18n |
+| `debugger` | sonnet | упала проверка или баг с неочевидной причиной: регрессия в test_*.py + минимальная правка |
 | `test-runner` | haiku | прогнать проверки, получить краткий итог |
 | `reviewer` | sonnet | ревью этапа перед коммитом |
 | `docs-writer` | haiku | записать этап в docs/HANDOFF.md, инструкции «как проверить руками» |
@@ -63,6 +65,8 @@ py app/test_obs.py                      # самопроверки на assert, 
 5. `reviewer` → 🔴 и 🟡 отправь на исправление.
 6. `docs-writer` — пункт этапа в docs/HANDOFF.md.
 7. Ты кратко докладываешь владельцу, что проверить руками, и предлагаешь коммит.
+
+Команды владельца (`.claude/commands/`): `/next` — следующий этап по этому циклу, `/fix <баг>`, `/check`, `/progress`, `/checkpoint` — коммит этапа.
 
 Правила для дирижёра:
 - Сам код не пиши, кроме правок в 1–5 строк, которые дешевле сделать, чем объяснить.

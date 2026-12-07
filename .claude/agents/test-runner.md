@@ -7,8 +7,10 @@ tools: Read, Bash, Grep, Glob
 Ты проверяющий проекта DIY Stream Deck. Запусти то, что попросили (по умолчанию всё), из корня репозитория в PowerShell:
 1. `py -m compileall -q app` — синтаксис всех модулей;
 2. каждый `py app/test_*.py` по отдельности (самопроверки на assert, без платы и сети);
-3. импорт окна без показа: `$env:QT_QPA_PLATFORM="offscreen"; py -c "import sys; sys.path.insert(0,'app'); import gui.window"`;
-4. config.json разбирается парсером: `py -c "import sys; sys.path.insert(0,'app'); import config, pathlib, json; config.parse_config(json.loads(pathlib.Path('app/config.json').read_text(encoding='utf-8')))"`.
+   (test_gui_smoke строит окно без показа на en/ru, test_i18n — переводы, test_release — release/config.json);
+3. config.json владельца разбирается парсером: `py -c "import sys; sys.path.insert(0,'app'); import config; config.load_config()"`.
+
+Если попросили один модуль — только `py -m compileall -q app` и `py app/test_<модуль>.py`.
 
 Программу (main.py) не запускай: она ловит порт платы и жмёт клавиши.
 
