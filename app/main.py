@@ -37,6 +37,7 @@ from actions import ActionRunner
 from audio import AudioController
 import firmware
 from config import CONFIG_PATH, ConfigError, ConfigStore, parse_macros
+import hidmap
 from device import DeviceReader
 from gui import single_instance, theme, winframe
 from gui.bridge import CoreBridge
@@ -204,7 +205,22 @@ def _run() -> int:
     obs.on_notify = bridge.notify.emit
     media.on_notify = bridge.notify.emit
     _error_notify[0] = bridge.notify.emit
-    store.on_change = bridge.config_changed.emit   # может вызваться из потока порта — только сигнал
+    device_commands: list[str] = []   # что отправлено плате для активного пресета (K/C — действие делает плата)
+
+    sync_lock = threading.Lock()
+
+    def sync_device() -> None:
+        """Единственное место: активный пресет изменился (запуск, перечитывание файла, переключение) —
+        отправить плате назначения кнопок режима KEY. Может вызваться из потока порта."""
+        with sync_lock:     # иначе более старый пресет может перезаписать свежий
+            device_commands[:] = hidmap.preset_commands(store.raw())
+            reader.set_commands(device_commands)
+
+    def on_config_change() -> None:
+        sync_device()
+        bridge.config_changed.emit()    # только сигнал: вызов может прийти из потока порта
+
+    store.on_change = on_config_change
 
     suppress_actions = threading.Event()   # идёт «Тест кнопок» в разделе «Устройство»
 
@@ -212,6 +228,8 @@ def _run() -> int:
         bridge.button_event.emit(button, pressed)
         if pressed and suppress_actions.is_set():
             return          # тест: только журнал; отпускания пропускаем, чтобы зажатое всегда отпускалось
+        if pressed and hidmap.handled_by_device(device_commands, button):
+            return          # K/C: клавишу нажала сама плата; U всегда в runner — пресет мог смениться, пока кнопка зажата
         runner.handle(button, pressed)
 
     def on_status(port: Optional[str]) -> None:            # поток порта
@@ -221,6 +239,7 @@ def _run() -> int:
 
     reader = DeviceReader(on_event, on_status)
     reader.preferred_port = settings.get("port") or None
+    sync_device()
 
     # --- интерфейс ---
     window = MainWindow()

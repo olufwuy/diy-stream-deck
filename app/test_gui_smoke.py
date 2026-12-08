@@ -83,6 +83,7 @@ class FakeReader:
 
     def start(self): pass
     def stop(self): pass
+    def set_commands(self, commands): self.commands = commands
     def reconnect(self): pass
     def set_preferred_port(self, port): self.preferred_port = port
 

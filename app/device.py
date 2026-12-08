@@ -69,6 +69,9 @@ class DeviceReader:
         self._reconnect = threading.Event()
         self._paused = threading.Event()       # порт нужен другому (прошивка)
         self._port_lock = threading.Lock()     # занят, пока порт открыт нами
+        self._cmd_lock = threading.Lock()
+        self._commands: Optional[list[str]] = None   # последний список строк для платы (hidmap)
+        self._commands_dirty = False                 # его ещё не отправили в открытый порт
         self._busy_logged = False   # чтобы не писать «порт занят» каждые 2 с
         self._thread = threading.Thread(target=self._run, name="DeviceReader", daemon=True)
         self.port: Optional[str] = None
@@ -88,6 +91,22 @@ class DeviceReader:
     def reconnect(self) -> None:
         """Закрыть порт и подключиться заново (если сейчас подключены)."""
         self._reconnect.set()
+
+    def set_commands(self, commands: list[str]) -> None:
+        """Запомнить строки для платы (заменяет прежний список); поток порта отправит их сам:
+        сразу после (пере)подключения и при каждом новом списке."""
+        with self._cmd_lock:
+            self._commands = list(commands)
+            self._commands_dirty = True
+
+    def _send_commands(self, ser, force: bool = False) -> None:
+        with self._cmd_lock:
+            if self._commands is None or not (force or self._commands_dirty):
+                return
+            lines = list(self._commands)
+            self._commands_dirty = False
+        ser.write(b"".join(line.encode("ascii") + b"\n" for line in lines))   # ошибка записи = обрыв связи, как при чтении
+        log.info("Плате отправлено строк: %d", len(lines))
 
     def set_preferred_port(self, port: Optional[str]) -> None:
         """Выбрать порт вручную (None — снова авто). Если сейчас подключены к другому — переподключиться."""
@@ -162,16 +181,18 @@ class DeviceReader:
     def _read_port(self, port: str) -> bool:
         """Читать порт до ошибки или stop(). True — вышли по reconnect()."""
         # Прошивка шлёт события, только когда порт открыт с DTR.
-        with serial.Serial(port, BAUDRATE, timeout=READ_TIMEOUT) as ser:
+        with serial.Serial(port, BAUDRATE, timeout=READ_TIMEOUT, write_timeout=1) as ser:
             ser.dtr = True
             self._busy_logged = False
             self.busy_port = None
             log.info("Подключено: %s", port)
             self._set_port(port)
+            self._send_commands(ser, force=True)
             while not self._stop.is_set() and not self._paused.is_set():
                 if self._reconnect.is_set():
                     log.info("Переподключаюсь к %s по запросу", port)
                     return True
+                self._send_commands(ser)
                 raw = ser.readline()
                 if not raw:
                     continue  # таймаут, просто проверяем stop и читаем дальше
