@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import audio
+from config import HTTP_METHODS
 from hidmap import can_run_on_device
 import obs
 import presets
@@ -133,6 +134,9 @@ class ButtonView:
     path: str = ""                      # для "launch": программа или файл
     args: str = ""                      # для "launch": аргументы
     target: str = ""                    # для "open": ссылка, папка или файл
+    url: str = ""                       # для "http"
+    method: str = ""                    # для "http": как в конфиге ("" — выбирается сама)
+    body: str = ""                      # для "http"
 
     @property
     def title(self) -> str:
@@ -154,7 +158,7 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         view.mode = "key"
 
     kind = raw.get("action")
-    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio", "obs", "launch", "open") else ""
+    view.kind = kind if kind in ("key", "media", "preset", "text", "macro", "audio", "obs", "launch", "open", "http") else ""
     if kind == "key":
         text = str(raw.get("keys", ""))
         view.keys = text
@@ -218,6 +222,15 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
         short = _short_target(view.target)
         view.action = tr("Open: {target}", target=short) if short else tr("Open link or folder")
         view.params = [(tr("Address"), view.target)]
+    elif kind == "http":
+        view.url, view.body = str(raw.get("url", "")), str(raw.get("body", ""))
+        method = str(raw.get("method", "")).strip().upper()
+        view.method = method if method in HTTP_METHODS else ""
+        view.category, view.icon = tr("Services"), "link"
+        shown = view.method or ("POST" if view.body.strip() else "GET")
+        host = _short_target(view.url)
+        view.action = tr("HTTP {method}: {host}", method=shown, host=host) if host else tr("HTTP request")
+        view.params = [(tr("Method"), shown), (tr("Address"), view.url)]
     elif kind == "preset":
         target = str(raw.get("preset", ""))
         view.preset_target = target

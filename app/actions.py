@@ -7,8 +7,9 @@ from typing import Callable, Optional
 
 import keys
 import launcher
+import webhook
 from audio import AudioController
-from config import (AudioAction, ConfigStore, KeyAction, LaunchAction, MacroAction, MacroStep, MediaAction,
+from config import (AudioAction, ConfigStore, HttpAction, KeyAction, LaunchAction, MacroAction, MacroStep, MediaAction,
                     ObsAction, OpenAction, PresetAction, TextAction)
 from i18n import tr
 from media import MediaController
@@ -128,6 +129,9 @@ class ActionRunner:
         elif isinstance(action, OpenAction):
             log.info("Кнопка %d: открыть %s", button, action.target)
             launcher.run_async("open", action.target, notify=self._notify)
+        elif isinstance(action, HttpAction):
+            log.info("Кнопка %d: HTTP %s", button, action.method)
+            webhook.send_async(action.method, action.url, action.body, self._notify)
         elif isinstance(action, MacroAction):
             log.info("Кнопка %d: макрос %r", button, action.macro)
             self.macros.run(f"Кнопка {button}: макрос {action.macro!r}", action.steps)

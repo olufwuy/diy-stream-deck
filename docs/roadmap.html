@@ -77,6 +77,7 @@
   .num { font-family: var(--mono); font-size: 12px; color: var(--muted); min-width: 28px; }
   .title { font-weight: 500; }
   .stage.todo .title { color: var(--text2); }
+  .stage.someday { opacity: .55; }
   .pill { font-size: 12px; padding: 2px 8px; border-radius: 8px; background: var(--field); color: var(--text2); }
   .pill.done { color: var(--ok); } .pill.wip { color: var(--warn); } .pill.next { color: var(--accent); }
   .meta { margin-left: auto; display: flex; gap: 10px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
@@ -150,11 +151,11 @@ const PHASES = [
              "Антидребезг 20 мс, строки <code>D&lt;n&gt;</code> / <code>U&lt;n&gt;</code>, 115200, светодиод на нажатие. USB Stack Adafruit TinyUSB (HID + CDC)."] },
     { n: "3", title: ["Breadboard prototype v0", "Макет v0 на макетке"], status: "done",
       text: ["8 unlit buttons, GP2–GP9 → button → GND, 2×4 layout.", "8 кнопок без подсветки, GP2–GP9 → кнопка → GND, раскладка 2×4."] },
-    { n: "4", title: ["KEY mode — HID keyboard in firmware", "Режим KEY — HID-клавиатура в прошивке"], status: "done", date: "08.12",
+    { n: "4", title: ["KEY mode — HID keyboard in firmware", "Режим KEY — HID-клавиатура в прошивке"], status: "done", commit: "c06f69c", date: "08.12",
       text: ["The device sends keys itself: works without the app, in games and admin windows. Settings live in flash.",
              "Устройство само шлёт клавиши: работает без программы, в играх и окнах администратора. Настройки — во flash."],
       steps: [[["8d firmware: HID, commands, EEPROM (1c10152)", "8d прошивка: HID, команды, EEPROM (1c10152)"], 1], [["8e app sends key bindings (8517471)", "8e программа шлёт назначения (8517471)"], 1], [["8f KEY switch in the UI", "8f переключатель KEY в интерфейсе"], 1]] },
-    { n: "5", title: ["Button backlight", "Подсветка кнопок"], status: "next",
+    { n: "5", title: ["Button backlight", "Подсветка кнопок"], status: "someday",
       text: ["The app drives colors: mic muted, stream live, etc. Design colors are already in config.json.",
              "Программа управляет цветом: микрофон выключен, идёт стрим и т.д. Цвета из дизайна уже есть в config.json."] },
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
@@ -193,7 +194,8 @@ const PHASES = [
       text: ["Stream, record, scene, source mute.", "Стрим, запись, сцена, мьют источника."] },
     { n: "8c", title: ["Flash the controller from the app", "Прошивка контроллера из программы"], status: "done", commit: "1659cf5", date: "03.12" },
     { n: "10", title: ["Launch an app, open a link or folder", "Запуск программы, открытие ссылки или папки"], status: "done", commit: "4f0076f", date: "04.12" },
-    { n: "—", title: ["HTTP request", "HTTP-запрос"], status: "todo" },
+    { n: "10b", title: ["HTTP request", "HTTP-запрос"], status: "done", date: "08.12",
+      text: ["Method, URL and body, no headers. No redirects; only scheme and host go to the log.", "Метод, URL и тело, без заголовков. Без редиректов; в лог — только схема и хост."] },
     { n: "—", title: ["DonationAlerts", "DonationAlerts"], status: "todo" },
   ]},
   { id: "inst", title: ["Install on another PC", "Установка на другой ПК"], icon: "box", stages: [
@@ -206,7 +208,7 @@ const PHASES = [
     { n: "9e", title: ["Clean build dist/DIYStreamDeck", "Чистая сборка dist/DIYStreamDeck"], status: "done", commit: "6e0e07b", date: "04.12" },
     { n: "9f", title: ["README “build your own stream deck”", "README «как собрать свой стримдек»"], status: "done", commit: "d154634", date: "04.12" },
     { n: "11", title: ["Clear errors on startup and at runtime", "Понятные ошибки при запуске и работе"], status: "done", commit: "6ad335c", date: "05.12" },
-    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "todo",
+    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "next",
       text: ["Install and build are verified, upload is not yet.", "Установка и сборка проверены, загрузка — ещё нет."] },
     { n: "—", title: ["Single .exe (PyInstaller)", "Один .exe (PyInstaller)"], status: "todo",
       text: ["Optional. Check compatibility with WinRT and PySide6.", "По желанию. Проверить совместимость с WinRT и PySide6."] },
@@ -228,11 +230,11 @@ const UI = {
   title: ["Roadmap", "Роадмап"], all: ["All sections", "Все разделы"], total: ["Done overall", "Готово всего"],
   of: ["of", "из"], stages: ["stages", "этапов"], updated: ["Updated", "Обновлено"], source: ["source", "источник"],
   f_all: ["All", "Все"], f_done: ["Done", "Готово"], f_open: ["Remaining", "Осталось"],
-  done: ["Done", "Готово"], wip: ["In progress", "В работе"], next: ["Next", "Следующий"], todo: ["Later", "Позже"],
+  done: ["Done", "Готово"], wip: ["In progress", "В работе"], next: ["Next", "Следующий"], todo: ["Later", "Позже"], someday: ["Someday", "Когда-нибудь потом"],
   remaining: ["Remaining", "Осталось"], last: ["Last step", "Последний шаг"], nextStage: ["Next stage", "Следующий этап"],
   empty: ["No stages", "Нет этапов"], questions: ["Open questions", "Открытые вопросы"],
-  hint: ["Click a stage to expand details. To update the roadmap, edit the <code>PHASES</code> array at the end of this file: <code>status</code> = done / wip / next / todo.",
-         "Нажмите на этап, чтобы раскрыть подробности. Чтобы обновить роадмап — поправьте массив <code>PHASES</code> в конце файла: <code>status</code> = done / wip / next / todo."],
+  hint: ["Click a stage to expand details. To update the roadmap, edit the <code>PHASES</code> array at the end of this file: <code>status</code> = done / wip / next / todo / someday.",
+         "Нажмите на этап, чтобы раскрыть подробности. Чтобы обновить роадмап — поправьте массив <code>PHASES</code> в конце файла: <code>status</code> = done / wip / next / todo / someday."],
 };
 
 const ICONS = {

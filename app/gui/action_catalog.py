@@ -15,7 +15,8 @@ from gui.describe import ButtonView
 from i18n import tr
 
 # Поля, которые зависят от типа действия; остальные (подпись, иконка, цвет…) при смене действия сохраняются.
-ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target", "path", "args")
+ACTION_FIELDS = ("action", "keys", "app", "command", "preset", "text", "macro", "step", "target", "path", "args",
+                 "url", "method", "body")
 
 DEFAULT_KEY = "f13"
 DEFAULT_COMBO = "ctrl+shift+m"
@@ -97,8 +98,7 @@ def categories() -> tuple[Category, ...]:
         Category("svc", tr("Services"), tr("Third-party services - features depend on their API"), (
             ActionSpec("donationalerts", tr("DonationAlerts"),
                        tr("Actions appear after connecting in Integrations"), stage=tr("Stage {n}", n=8)),
-            ActionSpec("http", tr("HTTP request"), tr("Send a request to the address of any service with an API"),
-                       stage=tr("Stage {n}", n=8)),
+            ActionSpec("http", tr("HTTP request"), tr("Send a request to the address of any service with an API")),
         )),
         Category("sys", tr("System"), tr("Programs, links and presets"), (
             ActionSpec("launch", tr("Launch program"), tr("Path to an .exe, .lnk, .bat or any file, and arguments")),
@@ -137,6 +137,8 @@ def current_action_id(view: ButtonView) -> Optional[str]:
         return "macro"
     if view.kind in ("launch", "open"):
         return "launch" if view.kind == "launch" else "open_url"
+    if view.kind == "http":
+        return "http"
     if view.kind == "preset":
         return {"next": "preset_next", "prev": "preset_prev"}.get(view.preset_target, "preset_switch")
     return None
@@ -206,6 +208,11 @@ def build_button(action_id: str, old: dict, data: Optional[dict] = None, current
     if action_id == "open_url":
         same = old.get("action") == "open"
         return {"action": "open", "target": old.get("target", "") if same else "", **rest}
+    if action_id == "http":
+        same = old.get("action") == "http"
+        result = {"action": "http", "url": (old.get("url") if same else None) or "https://"}   # пустой url конфиг не принимает
+        result.update({k: old[k] for k in ("method", "body") if same and old.get(k)})
+        return {**result, **rest}
     if action_id in ("preset_next", "preset_prev"):
         return {"action": "preset", "preset": action_id.removeprefix("preset_"), **rest}
     if action_id == "preset_switch":

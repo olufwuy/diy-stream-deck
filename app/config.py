@@ -24,6 +24,9 @@
 {"action": "launch", "path": "<exe/lnk/bat/любой файл>", "args": "<аргументы, необязательно>"} — запустить;
 {"action": "open", "target": "<URL с любой схемой, папка или файл>"} — открыть. В path / target раскрываются
 %ПЕРЕМЕННЫЕ%; пустое значение допустимо (кнопка просто не сработает); существование пути не проверяется (конфиг переносят между ПК).
+{"action": "http", "url": "http(s)://...", "method": "GET|POST|PUT|PATCH|DELETE", "body": "<текст>"} — HTTP-запрос
+(вебхук). "url" обязателен (%ПЕРЕМЕННЫЕ% раскрываются), "method" и "body" необязательны; метод по умолчанию
+POST, если есть body, иначе GET. Заголовков нет: тело, начинающееся с { или [, уходит как JSON, иначе как text/plain.
 GUI добавляет необязательные поля (icon, color, preset_meta, version) — здесь они не читаются.
 """
 
@@ -126,8 +129,19 @@ class OpenAction:
     label: str = ""
 
 
+HTTP_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
+
+
+@dataclass(frozen=True)
+class HttpAction:
+    url: str
+    method: str = "GET"        # уже заглавными, умолчание подставлено разбором
+    body: str = ""
+    label: str = ""
+
+
 Action = Union[KeyAction, MediaAction, PresetAction, TextAction, MacroAction, AudioAction, ObsAction,
-               LaunchAction, OpenAction]
+               LaunchAction, OpenAction, HttpAction]
 
 
 @dataclass
@@ -251,7 +265,18 @@ def _parse_action(where: str, raw, preset_ids: tuple[str, ...] = (),
         if not isinstance(target, str):    # пустая строка допустима: поле заполнят позже
             raise ConfigError(tr("{where}: \"target\" must be a string", where=where))
         return OpenAction(target=target.strip(), label=label)
-    raise ConfigError(tr("{where}: unknown action {kind!r} (available: key, media, preset, text, macro, audio, obs, launch, open)",
+    if kind == "http":
+        url, body, method = raw.get("url"), raw.get("body", ""), raw.get("method")
+        if not isinstance(url, str) or not url.strip().lower().startswith(("http://", "https://")):
+            raise ConfigError(tr("{where}: \"url\" must start with http:// or https://", where=where))
+        if not isinstance(body, str):
+            raise ConfigError(tr("{where}: \"body\" must be a string", where=where))
+        if method is None:
+            method = "POST" if body.strip() else "GET"
+        elif not isinstance(method, str) or method.strip().upper() not in HTTP_METHODS:
+            raise ConfigError(tr("{where}: \"method\" must be one of {options}", where=where, options=", ".join(HTTP_METHODS)))
+        return HttpAction(url=url.strip(), method=method.strip().upper(), body=body, label=label)
+    raise ConfigError(tr("{where}: unknown action {kind!r} (available: key, media, preset, text, macro, audio, obs, launch, open, http)",
                          where=where, kind=kind))
 
 

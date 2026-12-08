@@ -6,8 +6,8 @@ RU = {
     "Confirm within {seconds} seconds": "Подтвердите в течение {seconds} секунд",
     # config
     "{where}, step {i}": "{where}, шаг {i}",
-    "{where}: unknown action {kind!r} (available: key, media, preset, text, macro, audio, obs, launch, open)":
-        "{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio, obs, launch, open)",
+    "{where}: unknown action {kind!r} (available: key, media, preset, text, macro, audio, obs, launch, open, http)":
+        "{where}: неизвестное действие {kind!r} (есть: key, media, preset, text, macro, audio, obs, launch, open, http)",
     '{where}: "steps" must be a list [...]': '{where}: "steps" должен быть списком [...]',
     '"macros" must be an object {...}': '"macros" должен быть объектом {...}',
     "macro {macro_id!r}": "макрос {macro_id!r}",
@@ -30,6 +30,9 @@ RU = {
     '{where}: "path" must be a string': '{where}: "path" должен быть строкой',
     '{where}: "args" must be a string': '{where}: "args" должен быть строкой',
     '{where}: "target" must be a string': '{where}: "target" должен быть строкой',
+    '{where}: "url" must start with http:// or https://': '{where}: "url" должен начинаться с http:// или https://',
+    '{where}: "body" must be a string': '{where}: "body" должно быть строкой',
+    '{where}: "method" must be one of {options}': '{where}: "method" должен быть одним из {options}',
     "preset {name!r}: expected an object {{...}}": "пресет {name!r}: ожидался объект {{...}}",
     "preset {name!r}, button {key}": "пресет {name!r}, кнопка {key}",
     "could not read {path}: {error}": "не удалось прочитать {path}: {error}",
@@ -66,6 +69,10 @@ RU = {
     "unknown key {name!r}": "неизвестная клавиша {name!r}",
     "empty key string": "пустая строка клавиш",
     "extra '+' in {text!r} (write the '+' key itself as 'plus')": "лишний '+' в {text!r} (сам знак '+' пиши как 'plus')",
+    # webhook
+    "HTTP request: server replied {code}": "HTTP-запрос: сервер ответил {code}",
+    "HTTP request: no reply in {seconds} s": "HTTP-запрос: нет ответа за {seconds} с",
+    "HTTP request: could not connect to {host}": "HTTP-запрос: не удалось подключиться к {host}",
     # launcher
     "error code {code}": "код ошибки {code}",
     "Could not launch: {target} ({reason})": "Не удалось запустить: {target} ({reason})",

@@ -14,6 +14,7 @@ import copy
 import logging
 import os
 import re
+from urllib.parse import urlsplit
 from typing import Callable, Optional
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
@@ -26,7 +27,7 @@ import keys
 import macros as macro_logic
 import obs
 import presets as preset_logic
-from config import BUTTON_COUNT, MEDIA_COMMANDS, ConfigError
+from config import BUTTON_COUNT, HTTP_METHODS, MEDIA_COMMANDS, ConfigError
 from gui import icons, theme
 from gui.action_catalog import build_button, current_action_id, media_keys
 from gui.action_picker import ActionPicker
@@ -94,6 +95,19 @@ def path_empty() -> str:
 
 def target_empty() -> str:
     return tr("Specify a link, folder or file")
+
+
+def url_invalid() -> str:
+    return tr("The address must start with http:// or https://")
+
+
+def _url_ok(url: str) -> bool:
+    url = url.strip()
+    try:
+        host = urlsplit(url).hostname
+    except ValueError:
+        return False
+    return url.lower().startswith(("http://", "https://")) and bool(host)
 
 
 def env_note() -> str:
@@ -220,6 +234,9 @@ class Inspector(QWidget):
     open_macro_requested = Signal(str)   # «Открыть в «Макросах»»
     path_edited = Signal(str)            # «Запустить программу»: непустой путь
     args_edited = Signal(str)            # «Запустить программу»: аргументы (можно пустые)
+    url_edited = Signal(str)             # «HTTP-запрос»: адрес, начинается с http:// или https://
+    method_chosen = Signal(str)          # «HTTP-запрос»: метод, "" — Auto (поле method убирается)
+    body_edited = Signal(str)            # «HTTP-запрос»: тело (можно пустое)
     target_edited = Signal(str)          # «Открыть ссылку или папку»: непустой адрес
 
     def __init__(self):
@@ -446,6 +463,34 @@ class Inspector(QWidget):
         op.addLayout(self._field(tr("Link, folder or file"), self._target_edit, self._target_error, browse_row,
                                  _label(env_note(), "Note", wrap=True)))
 
+        # параметры «HTTP-запрос»
+        self._method_combo = ComboBox()
+        for method in ("", *HTTP_METHODS):
+            self._method_combo.addItem(method or tr("Auto"), method)
+        self._method_combo.activated.connect(lambda i: self.method_chosen.emit(self._method_combo.itemData(i)))
+        self._url_edit = QLineEdit()
+        self._url_edit.setPlaceholderText("https://...")
+        self._url_edit.textEdited.connect(self._on_url_edited)
+        self._url_edit.editingFinished.connect(self.typing_finished.emit)
+        self._url_error = _label(name="FieldError", wrap=True)
+        self._body_edit = QPlainTextEdit()
+        self._body_edit.setObjectName("TextMacroEdit")
+        self._body_edit.setProperty("mono", True)
+        self._body_edit.setFixedHeight(80)
+        self._body_edit.setTabChangesFocus(True)
+        self._body_edit.setPlaceholderText(tr("Request body (optional)"))
+        self._body_edit.textChanged.connect(self._on_body_changed)
+        self._http_syncing = False
+        self._http_panel = QWidget()
+        hp = QVBoxLayout(self._http_panel)
+        hp.setContentsMargins(0, 0, 0, 0)
+        hp.setSpacing(18)
+        hp.addWidget(self._boxed(tr("Method"), self._method_combo,
+                                 _label(tr("Auto: POST if there is a body, otherwise GET."), "Note", wrap=True)))
+        hp.addLayout(self._field(tr("Address"), self._url_edit, self._url_error, _label(env_note(), "Note", wrap=True)))
+        hp.addWidget(self._boxed(tr("Body"), self._body_edit, _label(
+            tr("A body starting with { or [ is sent as JSON, otherwise as plain text."), "Note", wrap=True)))
+
         # действия без настроек — только пояснение (INFO_NOTES)
         self._info_note = _label(name="Note", wrap=True)
         self._info_panel = self._boxed("", self._info_note)
@@ -513,6 +558,7 @@ class Inspector(QWidget):
         layout.addWidget(self._info_panel)
         layout.addWidget(self._launch_panel)
         layout.addWidget(self._open_panel)
+        layout.addWidget(self._http_panel)
         layout.addWidget(self._preset_panel)
         layout.addWidget(self._text_panel)
         layout.addWidget(self._macro_panel)
@@ -607,6 +653,18 @@ class Inspector(QWidget):
             if self._target_edit.text().strip() != view.target:
                 self._target_edit.setText(view.target)
             self._show_target_error(None if view.target.strip() else target_empty())
+
+        self._http_panel.setVisible(view.kind == "http")
+        if view.kind == "http":
+            self._method_combo.setCurrentIndex(max(0, self._method_combo.findData(view.method)))
+            if changed_button or not self._url_edit.property("invalid"):
+                if self._url_edit.text().strip() != view.url:
+                    self._url_edit.setText(view.url)
+                self._show_url_error(None if _url_ok(view.url) else url_invalid())
+            if self._body_edit.toPlainText() != view.body:
+                self._http_syncing = True
+                self._body_edit.setPlainText(view.body)
+                self._http_syncing = False
 
         self._text_panel.setVisible(view.kind == "text")
         # пока в поле ошибка (стёрли всё) и кнопку не меняли — оставляем то, что человек напечатал
@@ -715,7 +773,7 @@ class Inspector(QWidget):
         for widget in (self._label_edit, self._icon_combo, self._change, self._keys_edit, self._app_edit,
                        self._command_combo, self._step_spin, self._clear_button, self._record, self._media_key_combo,
                        self._preset_combo, self._text_edit, self._macro_combo, self._path_edit, self._args_edit,
-                       self._path_browse, self._target_edit, self._folder_browse, self._file_browse,
+                       self._path_browse, self._target_edit, self._method_combo, self._url_edit, self._body_edit, self._folder_browse, self._file_browse,
                        self._sessions_button, self._seg_event, *self._swatches):
             widget.setEnabled(editable)
         self._seg_key.setEnabled(editable and self._view.device_ok)
@@ -723,7 +781,7 @@ class Inspector(QWidget):
     def focus_main_field(self) -> None:
         """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
         edit = self._keys_edit if self._view.kind == "key" else self._app_edit if _has_app(self._view) else None
-        edit = {"launch": self._path_edit, "open": self._target_edit}.get(self._view.kind, edit)
+        edit = {"launch": self._path_edit, "open": self._target_edit, "http": self._url_edit}.get(self._view.kind, edit)
         if self._view.kind == "text":
             edit = self._text_edit
         if edit:
@@ -789,6 +847,22 @@ class Inspector(QWidget):
             return
         self._show_path_error(None)
         self.path_edited.emit(text.strip())
+
+    def _show_url_error(self, error: Optional[str]) -> None:
+        _set_invalid(self._url_edit, error is not None)
+        self._url_error.setText(error or "")
+        self._url_error.setVisible(error is not None)
+
+    def _on_url_edited(self, text: str) -> None:
+        if not _url_ok(text):
+            self._show_url_error(url_invalid())
+            return
+        self._show_url_error(None)
+        self.url_edited.emit(text.strip())
+
+    def _on_body_changed(self) -> None:
+        if not self._http_syncing:
+            self.body_edited.emit(self._body_edit.toPlainText())
 
     def _on_target_edited(self, text: str) -> None:
         if not text.strip():
@@ -1008,6 +1082,10 @@ class ButtonsPage(QWidget):
         ins.args_edited.connect(lambda text: self._edit(lambda b: self._set_optional(b, "args", text if text.strip() else ""),
                                                          typing=True))
         ins.target_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("target", text), typing=True))
+        ins.url_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("url", text), typing=True))
+        ins.method_chosen.connect(lambda m: self._edit(lambda b: self._set_optional(b, "method", m)))
+        ins.body_edited.connect(lambda text: self._edit(
+            lambda b: self._set_optional(b, "body", text if text.strip() else ""), typing=True))
         ins.open_macro_requested.connect(self.open_macro_requested.emit)
         ins.change_requested.connect(self._open_picker)
         ins.sessions_requested.connect(self._ask_sessions)

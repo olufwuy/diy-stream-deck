@@ -156,6 +156,31 @@ def scenario(app):
     ins._seg_key.click()
     assert not saves and ins._seg_key.isChecked()
     del buttons._save
+    # HTTP-запрос: выбор действия, адрес, метод, тело
+    buttons._edit_preset(lambda pr: pr.__setitem__("1", {"action": "open", "target": "x", "label": "L"}))
+    buttons._apply_action("http")
+    b1 = lambda: buttons._data["presets"][pid]["1"]
+    assert b1() == {"action": "http", "url": "https://", "label": "L"}, b1()
+    assert ins._http_panel.isVisibleTo(ins) and not ins._seg_key.isEnabled()
+    ins._url_edit.setText("ftp://x")
+    ins._url_edit.textEdited.emit("ftp://x")
+    assert b1()["url"] == "https://" and ins._url_edit.property("invalid")
+    ins._url_edit.textEdited.emit("https://example.com/hook")
+    assert b1()["url"] == "https://example.com/hook"
+    ins._method_combo.setCurrentIndex(ins._method_combo.findData("PUT"))
+    ins._method_combo.activated.emit(ins._method_combo.currentIndex())
+    assert b1()["method"] == "PUT"
+    ins._method_combo.setCurrentIndex(0)
+    ins._method_combo.activated.emit(0)
+    assert "method" not in b1()
+    ins._body_edit.setPlainText('{"a": 1}')
+    assert b1()["body"] == '{"a": 1}'
+    ins._body_edit.setPlainText("")
+    assert "body" not in b1()
+    buttons._edit(lambda b: b.update(method="DELETE", body="z"))
+    buttons._apply_action("http")      # повторный выбор сохраняет параметры
+    assert (b1()["method"], b1()["body"], b1()["url"]) == ("DELETE", "z", "https://example.com/hook")
+    assert describe_mod.describe(1, b1()).action == "HTTP DELETE: example.com"
     buttons._edit_preset(lambda pr: pr.pop("1"))
     buttons.set_connected(True)
     buttons.on_button_event(1, True)

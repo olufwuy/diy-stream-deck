@@ -175,6 +175,7 @@ QLineEdit[invalid="true"] {{ border-color: {ERROR}; }}
     color: {TEXT};
     selection-background-color: {ACCENT}; selection-color: {ON_ACCENT};
 }}
+#TextMacroEdit[mono="true"] {{ font-family: {MONO_CSS}; font-size: 13px; }}
 #TextMacroEdit:focus {{ border-color: {ACCENT}; }}
 #TextMacroEdit:disabled {{ color: {TEXT_3}; }}
 #FieldError {{ font-size: 12px; color: {ERROR}; }}

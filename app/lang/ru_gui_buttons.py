@@ -227,6 +227,15 @@ RU = {
     "Launch: {name}": "Запуск: {name}",
     "Open: {target}": "Открыть: {target}",
     "Address": "Адрес",
+    "The address must start with http:// or https://": "Адрес должен начинаться с http:// или https://",
+    "Request body (optional)": "Тело запроса (необязательно)",
+    "Method": "Метод",
+    "Body": "Тело",
+    "Auto": "Авто",
+    "Auto: POST if there is a body, otherwise GET.": "Авто: POST, если есть тело, иначе GET.",
+    "A body starting with { or [ is sent as JSON, otherwise as plain text.":
+        "Тело, начинающееся с { или [, уходит как JSON, иначе как обычный текст.",
+    "HTTP {method}: {host}": "HTTP {method}: {host}",
     "Unknown action {kind!r}": "Неизвестное действие {kind!r}",
     "Arguments": "Аргументы",
 }
