@@ -85,7 +85,7 @@ QWidget {{
 #NavButton {{
     text-align: left;
     min-height: 40px; max-height: 40px;
-    padding: 0 12px;
+    padding: 0 11px;   /* иконка на одном месте в свёрнутом (40 px) и развёрнутом меню */
     border: 0; border-radius: 8px;
     background: transparent;
     color: {TEXT_2};
@@ -93,7 +93,6 @@ QWidget {{
 #NavButton:hover {{ background: {BG_CARD}; color: {TEXT}; }}
 #NavButton:checked {{ background: {BG_SELECTED}; color: {TEXT}; font-weight: 500; }}
 #NavButton:focus {{ outline: none; }}
-#NavButton[collapsed="true"] {{ padding: 0; text-align: center; }}
 #SidebarToggle {{
     border: 1px solid transparent; border-radius: 8px;
     background: transparent;
@@ -102,14 +101,16 @@ QWidget {{
 #SidebarToggle:focus {{ outline: none; }}
 
 #StatusCard {{
-    border: 1px solid {BORDER};
-    border-radius: 10px;
+    min-height: 52px; max-height: 52px;
+    padding: 0;
+    border: 0; border-radius: 8px;
     background: transparent;
 }}
 #StatusCard:hover {{ background: {BG_CARD}; }}
-#StatusCard[compact="true"] {{ border: 0; }}
-#StatusTitle {{ font-size: 13px; font-weight: 500; background: transparent; }}
-#StatusDetail {{ font-size: 12px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
+#StatusCard:checked {{ background: {BG_SELECTED}; }}
+#StatusCard:focus {{ outline: none; }}
+#StatusTitle {{ font-size: 14px; color: {TEXT_2}; background: transparent; }}
+#StatusDetail {{ font-size: 11px; color: {TEXT_3}; font-family: {MONO_CSS}; background: transparent; }}
 
 /* sections */
 #PageHeader {{ border-bottom: 1px solid {DIVIDER}; }}

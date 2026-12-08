@@ -7,9 +7,9 @@
 from dataclasses import dataclass
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, Signal
-from PySide6.QtGui import QCloseEvent, QMouseEvent, QShowEvent
-from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QMainWindow, QPushButton,
+from PySide6.QtCore import QByteArray, QPointF, QSettings, QSize, Qt, Signal
+from PySide6.QtGui import QCloseEvent, QColor, QFontMetrics, QPainter, QPen, QShowEvent
+from PySide6.QtWidgets import (QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from gui import icons, theme, winframe
@@ -37,91 +37,127 @@ SECTIONS = [
             "Step chains: keys, text, pauses, for the Macro action."),
     Section("integrations", "Integrations", 8,
             "OBS, Windows media sessions, app audio, Discord, DonationAlerts."),
-    Section("device", "Device", 5,
-            "Board and COM port, reconnect, button test with an event log."),
     Section("settings", "Settings", 6,
             "Autostart, close to tray, notifications, config.json path, export and import."),
+    Section("device", "Device", 5,
+            "Board and COM port, reconnect, button test with an event log."),
 ]   # английские исходники: tr() при построении окна
 
 
-class StatusCard(QFrame):
-    """Карточка внизу бокового меню: «● Подключено / Pico · COM5». Клик — раздел «Устройство»."""
+class StatusCard(QPushButton):
+    """Пункт «Устройство» внизу бокового меню: иконка с цветной точкой статуса + «Подключено · COM5».
 
-    clicked = Signal()
+    Член той же QButtonGroup, что и остальные пункты, выглядит как NavButton.
+    """
 
     def __init__(self):
         super().__init__()
         self.setObjectName("StatusCard")
+        self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
-        self._dot = QLabel()
-        self._dot.setFixedSize(8, 8)
         self._compact = False
         self._color = ""
         self._config_error = None
-        self._title = QLabel()
+        self._hover = False
+        self._icon_key = None
+        self._full_detail = ""
+        self._icon = QLabel()
+        self._title = QLabel(tr("Device"))
         self._title.setObjectName("StatusTitle")
         self._detail = QLabel()
         self._detail.setObjectName("StatusDetail")
+        for label in (self._icon, self._title, self._detail):
+            label.setAttribute(Qt.WA_TransparentForMouseEvents)
 
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        top.addWidget(self._dot)
-        top.addWidget(self._title, 1)
+        texts = QVBoxLayout()
+        texts.setSpacing(0)
+        texts.setContentsMargins(0, 0, 0, 0)
+        texts.addWidget(self._title)
+        texts.addWidget(self._detail)
+        self._texts = QWidget()
+        self._texts.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self._texts.setLayout(texts)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(4)
-        layout.addLayout(top)
-        layout.addWidget(self._detail)
-        self._top = top
+        layout = QHBoxLayout(self)
+        # 11 px: в свёрнутом меню (кнопка 40 px) иконка 18 px по центру — и на том же месте в развёрнутом
+        layout.setContentsMargins(11, 0, 11, 0)
+        layout.addWidget(self._icon, 0, Qt.AlignLeft)
+        layout.addWidget(self._texts, 1)
+        self._layout = layout
+        self.toggled.connect(lambda _: self._refresh_icon())
         self.set_state(None, None)
+        self.set_compact(False)
 
     def is_compact(self) -> bool:
         return self._compact
 
     def set_compact(self, compact: bool) -> None:
-        """Компактный вид для свёрнутого меню: только цветная точка, детали — в подсказке."""
+        """Свёрнутое меню: только иконка с точкой (на том же месте), детали — в подсказке."""
         self._compact = compact
-        self._title.setVisible(not compact)
-        self._detail.setVisible(not compact)
-        size = 10 if compact else 8
-        self._dot.setFixedSize(size, size)
-        self._dot.setStyleSheet(f"background: {self._color}; border-radius: {size // 2}px;")
-        self._top.setSpacing(0 if compact else 8)
-        self._top.setAlignment(self._dot, Qt.AlignHCenter if compact else Qt.AlignLeft)
-        self.setProperty("compact", compact)
+        self._texts.setVisible(not compact)
+        self._layout.setSpacing(0 if compact else 12)
+        self.setProperty("collapsed", compact)
         self.style().unpolish(self)
         self.style().polish(self)
         self._update_tooltip()
 
     def _update_tooltip(self) -> None:
-        if self._compact:
-            tip = f"{self._title.text()} · {self._detail.text()}"
-            if self._config_error:
-                tip += "\n" + self._config_error
-            self.setToolTip(tip)
-            self.setAccessibleName(tip)
+        tip = f"{self._title.text()} · {self._full_detail}"
+        if self._config_error:
+            tip += "\n" + self._config_error
+        self.setToolTip(tip)   # полный текст: в развёрнутом виде строка статуса может быть обрезана
+        self.setAccessibleName(tip)
+
+    def _elide_detail(self) -> None:
+        width = (self.width() if self.width() > 0 else SIDEBAR_WIDTH - 24) - 12 * 2 - 18 - 12
+        text = QFontMetrics(self._detail.font()).elidedText(self._full_detail, Qt.ElideRight, max(width, 0))
+        self._detail.setText(text)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._elide_detail()
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self._refresh_icon()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self._refresh_icon()
+        super().leaveEvent(event)
+
+    def _refresh_icon(self) -> None:
+        """Иконка с точкой: обводка точки и цвет иконки — по состоянию (обычное / hover / выбрано)."""
+        if self.isChecked():
+            bg, fg = theme.BG_SELECTED, theme.TEXT
+        elif self._hover:
+            bg, fg = theme.BG_CARD, theme.TEXT
         else:
-            self.setToolTip(self._config_error or "")
-            self.setAccessibleName("")
+            bg, fg = theme.BG_SIDEBAR, theme.TEXT_2
+        key = (self._color, bg, fg)
+        if key == self._icon_key:
+            return
+        self._icon_key = key
+        pixmap = icons.render_svg(icons.ICONS["device"], 18, fg)
+        painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QPen(QColor(bg), 2))   # обводка цветом фона текущего состояния
+        painter.setBrush(QColor(self._color))
+        painter.drawEllipse(QPointF(15, 15), 3.5, 3.5)
+        painter.end()
+        self._icon.setPixmap(pixmap)
 
     def set_state(self, port: Optional[str], config_error: Optional[str]) -> None:
-        color, _ = status_text(port, config_error)
-        self._color = color
+        self._color, _ = status_text(port, config_error)
         self._config_error = config_error
-        self._dot.setStyleSheet(f"background: {color}; border-radius: {self._dot.width() // 2}px;")
+        self._refresh_icon()
         if port is None:
-            self._title.setText(tr("No connection"))
-            self._detail.setText(tr("Looking for Pico…"))
+            self._full_detail = f"{tr('No connection')} · {tr('Looking for Pico…')}"
         else:
-            self._title.setText(tr("Error in config.json") if config_error else tr("Connected"))
-            self._detail.setText(f"Pico · {port}")
+            self._full_detail = f"{tr('Error in config.json') if config_error else tr('Connected')} · {port}"
+        self._elide_detail()
         self._update_tooltip()
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.LeftButton and self.rect().contains(event.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
 
 
 class PlaceholderPage(QWidget):
@@ -211,24 +247,25 @@ class MainWindow(QMainWindow):
         self._nav.setExclusive(True)
         self._index: dict[str, int] = {}
         self._nav_buttons: list[tuple[QPushButton, str]] = []
+        self.status_card = StatusCard()
         for i, section in enumerate(SECTIONS):
-            button = QPushButton("   " + tr(section.title))   # пробелы — отступ 12 px от иконки, как в макете
-            button.setObjectName("NavButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.PointingHandCursor)
-            button.setIcon(icons.icon(section.key))
-            button.setIconSize(QSize(18, 18))
+            if section.key == "settings":
+                side.addStretch()   # «Настройки» и «Устройство» — внизу
+            if section.key == "device":
+                button = self.status_card
+            else:
+                button = QPushButton("   " + tr(section.title))   # пробелы — отступ 12 px от иконки, как в макете
+                button.setObjectName("NavButton")
+                button.setCheckable(True)
+                button.setCursor(Qt.PointingHandCursor)
+                button.setIcon(icons.icon(section.key))
+                button.setIconSize(QSize(18, 18))
+                self._nav_buttons.append((button, tr(section.title)))
             self._nav.addButton(button, i)
-            self._nav_buttons.append((button, tr(section.title)))
             side.addWidget(button)
             self._stack.addWidget(PlaceholderPage(section))
             self._index[section.key] = i
         self._nav.idClicked.connect(self._stack.setCurrentIndex)
-
-        side.addStretch()
-        self.status_card = StatusCard()
-        self.status_card.clicked.connect(lambda: self.show_section("device"))
-        side.addWidget(self.status_card)
 
         # --- всё вместе ---
         root = QWidget()
