@@ -12,7 +12,7 @@ Raspberry Pi Pico, 8 кнопок без подсветки: GP2–GP9 → кн�
 
 Arduino IDE + ядро arduino-pico, USB Stack: Adafruit TinyUSB (HID + CDC).
 
-Протокол по serial (115200, строки): устройство → ПК "D<n>" нажата / "U<n>" отпущена.
+Протокол по serial (115200, строки): устройство → ПК "D<n>" нажата / "U<n>" отпущена (и в режиме KEY тоже). ПК → устройство (шаг 8d): "K<n> <mods hex> <key hex>", "C<n> <usage hex>", "E<n>", "S" (запись в EEPROM), "?" (V1, слоты, OK); ответ OK/ERR. Плата сама шлёт HID-клавиши для слотов K/C.
 
 ## Программа (app/)
 

@@ -5,12 +5,29 @@
 // Раскладка 2x4: кнопки 1–4 сверху (GP2–GP5), 5–8 снизу (GP6–GP9).
 //
 // Протокол по serial (115200, строки):
-//   "D<n>" — кнопка n нажата, "U<n>" — кнопка n отпущена (n = 1..8).
+//   плата -> ПК: "D<n>" — кнопка n нажата, "U<n>" — отпущена (n = 1..8);
+//     шлются всегда, в любом режиме кнопки.
+//   ПК -> плата (строка, конец \n, \r игнорируется, до 31 байта):
+//     "K<n> <mods hex> <key hex>" — кнопка n = клавиша (HID usage) + модификаторы, напр. "K3 03 10"
+//     "C<n> <usage hex>"          — кнопка n = медиа (Consumer Control), напр. "C1 00E9"
+//     "E<n>"                      — кнопка n только шлёт D/U (по умолчанию)
+//     "S"                         — записать раскладку в EEPROM (если изменилась)
+//     "?"                         — вывести "V1", по строке на слот ("K1 03 10", "E2", ...), "OK"
+//   На K/C/E/S ответ "OK", на ошибку "ERR". Изменение K/C/E действует сразу (в RAM).
+//   Модификаторы: 01 Ctrl, 02 Shift, 04 Alt, 08 Win (левые).
 //
 // Встроенный светодиод (GP25) горит, пока зажата хотя бы одна кнопка —
 // удобно проверять проводку без монитора порта.
 
 #include <Adafruit_TinyUSB.h>
+#include <EEPROM.h>
+
+enum { RID_KEYBOARD = 1, RID_CONSUMER = 2 };
+const uint8_t HID_DESC[] = {
+  TUD_HID_REPORT_DESC_KEYBOARD(HID_REPORT_ID(RID_KEYBOARD)),
+  TUD_HID_REPORT_DESC_CONSUMER(HID_REPORT_ID(RID_CONSUMER))
+};
+Adafruit_USBD_HID usb_hid;
 
 const uint8_t BUTTON_PINS[] = {2, 3, 4, 5, 6, 7, 8, 9};
 const uint8_t BUTTON_COUNT = sizeof(BUTTON_PINS) / sizeof(BUTTON_PINS[0]);
@@ -26,6 +43,20 @@ struct Button {
 
 Button buttons[BUTTON_COUNT];
 
+// Режимы слотов.
+enum : uint8_t { M_EVENT = 0, M_KEY = 1, M_CONSUMER = 2 };
+struct Slot {
+  uint8_t mode;
+  uint8_t mods;   // M_KEY
+  uint16_t code;  // M_KEY: usage клавиши; M_CONSUMER: usage
+};
+Slot slots[BUTTON_COUNT];
+
+// EEPROM: [0]=магия, [1]=версия, затем 8 слотов по 4 байта (тип, mods, code lo, code hi).
+const uint8_t EE_MAGIC = 0xD5;
+const uint8_t EE_VERSION = 1;
+const size_t EE_SIZE = 256;
+
 void sendEvent(char type, uint8_t number) {
   // Пишем только если монитор/программа реально открыли порт (DTR),
   // чтобы не зависнуть на отправке, когда порт никто не читает.
@@ -34,7 +65,170 @@ void sendEvent(char type, uint8_t number) {
   Serial.println(number);
 }
 
+void reply(const char *text) {
+  if (!Serial) return;
+  Serial.println(text);
+}
+
+void loadSlots() {
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++) slots[i] = {M_EVENT, 0, 0};
+  if (EEPROM.read(0) != EE_MAGIC || EEPROM.read(1) != EE_VERSION) return;
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
+    uint8_t a = 2 + i * 4;
+    uint8_t mode = EEPROM.read(a);
+    if (mode > M_CONSUMER) continue;
+    slots[i] = {mode, EEPROM.read(a + 1), (uint16_t)(EEPROM.read(a + 2) | EEPROM.read(a + 3) << 8)};
+  }
+}
+
+// Пишем в буфер только отличающиеся байты; commit() (стирание flash) — только если что-то изменилось.
+void saveSlots() {
+  uint8_t data[2 + BUTTON_COUNT * 4] = {EE_MAGIC, EE_VERSION};
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
+    uint8_t *d = data + 2 + i * 4;
+    d[0] = slots[i].mode;
+    d[1] = slots[i].mods;
+    d[2] = slots[i].code & 0xFF;
+    d[3] = slots[i].code >> 8;
+  }
+  bool dirty = false;
+  for (size_t a = 0; a < sizeof(data); a++) {
+    if (EEPROM.read(a) != data[a]) {
+      EEPROM.write(a, data[a]);
+      dirty = true;
+    }
+  }
+  if (dirty) EEPROM.commit();
+}
+
+void printSlot(uint8_t i) {
+  if (!Serial) return;
+  char buf[24];
+  const Slot &s = slots[i];
+  if (s.mode == M_KEY) snprintf(buf, sizeof buf, "K%u %02X %02X", i + 1, s.mods, (unsigned)(s.code & 0xFF));
+  else if (s.mode == M_CONSUMER) snprintf(buf, sizeof buf, "C%u %04X", i + 1, (unsigned)s.code);
+  else snprintf(buf, sizeof buf, "E%u", i + 1);
+  Serial.println(buf);
+}
+
+// Читает одно hex-слово (до 4 цифр) после пробелов; возвращает указатель за ним или nullptr.
+const char *parseHex(const char *p, uint32_t &out) {
+  while (*p == ' ') p++;
+  if (!isxdigit((unsigned char)*p)) return nullptr;
+  out = 0;
+  uint8_t digits = 0;
+  while (isxdigit((unsigned char)*p)) {
+    char c = *p++;
+    out = out << 4 | (c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+    if (++digits > 4) return nullptr;
+  }
+  return (*p == 0 || *p == ' ') ? p : nullptr;
+}
+
+// K/C/E: разбирает всю строку, слот меняет только если она корректна.
+bool handleSet(const char *line) {
+  char kind = line[0];
+  if (line[1] < '1' || line[1] > '8') return false;
+  if (line[2] != 0 && line[2] != ' ') return false;  // "K103 10" — не "K1 03 10"
+  uint8_t i = line[1] - '1';
+  const char *p = line + 2;
+  uint32_t a = 0, b = 0;
+  Slot s = {M_EVENT, 0, 0};
+  if (kind == 'K') {
+    p = parseHex(p, a);
+    if (p) p = parseHex(p, b);
+    if (!p || a > 0xFF || b > 0xFF) return false;
+    s = {M_KEY, (uint8_t)a, (uint16_t)b};
+  } else if (kind == 'C') {
+    p = parseHex(p, a);
+    if (!p) return false;
+    s = {M_CONSUMER, 0, (uint16_t)a};
+  }
+  while (*p == ' ') p++;
+  if (*p) return false;
+  slots[i] = s;
+  return true;
+}
+
+void handleLine(const char *line) {
+  char c = line[0];
+  if (c == '?' && line[1] == 0) {
+    reply("V1");
+    for (uint8_t i = 0; i < BUTTON_COUNT; i++) printSlot(i);
+    reply("OK");
+  } else if (c == 'S' && line[1] == 0) {
+    saveSlots();
+    reply("OK");
+  } else if ((c == 'K' || c == 'C' || c == 'E') && handleSet(line)) {
+    reply("OK");
+  } else {
+    reply("ERR");
+  }
+}
+
+// Читаем без блокировки; на слишком длинную строку отвечаем ERR.
+void pollSerial() {
+  static char buf[32];
+  static uint8_t len = 0;
+  static bool overflow = false;
+  while (Serial.available() > 0) {
+    char ch = Serial.read();
+    if (ch == '\r') continue;
+    if (ch == '\n') {
+      if (overflow) {
+        reply("ERR");
+      } else if (len > 0) {
+        buf[len] = 0;
+        handleLine(buf);
+      }
+      len = 0;
+      overflow = false;
+    } else if (len < sizeof(buf) - 1) {
+      buf[len++] = ch;
+    } else {
+      overflow = true;
+    }
+  }
+}
+
+// HID-отчёты собираем из ВСЕХ зажатых кнопок, шлём только при отличии от прошлого.
+// Вызывается каждый loop: если USB был не готов, отправка повторится сама.
+void updateHid() {
+  if (!usb_hid.ready()) return;
+  uint8_t keys[6] = {0};
+  uint8_t mods = 0, n = 0;
+  uint16_t cons = 0;
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
+    if (!buttons[i].stablePressed) continue;
+    if (slots[i].mode == M_KEY) {
+      mods |= slots[i].mods;
+      if (slots[i].code && n < 6) keys[n++] = (uint8_t)slots[i].code;
+    } else if (slots[i].mode == M_CONSUMER) {
+      cons = slots[i].code;  // при нескольких зажатых — с наибольшим номером
+    }
+  }
+  static uint8_t lastKeys[6] = {0};
+  static uint8_t lastMods = 0;
+  static uint16_t lastCons = 0;
+  if (mods != lastMods || memcmp(keys, lastKeys, 6) != 0) {
+    if (usb_hid.keyboardReport(RID_KEYBOARD, mods, keys)) {
+      lastMods = mods;
+      memcpy(lastKeys, keys, 6);
+    }
+    return;  // consumer — на следующем проходе, интерфейс занят
+  }
+  if (cons != lastCons && usb_hid.sendReport16(RID_CONSUMER, cons)) lastCons = cons;
+}
+
 void setup() {
+  // HID до подъёма USB, иначе хост не увидит интерфейс.
+  usb_hid.setPollInterval(2);
+  usb_hid.setReportDescriptor(HID_DESC, sizeof(HID_DESC));
+  usb_hid.begin();
+
+  EEPROM.begin(EE_SIZE);
+  loadSlots();
+
   Serial.begin(115200);
   // Не ждём открытия порта: устройство должно работать и без программы.
 
@@ -73,6 +267,9 @@ void loop() {
 
     anyPressed |= b.stablePressed;
   }
+
+  updateHid();
+  pollSerial();
 
   digitalWrite(LED_BUILTIN, anyPressed ? HIGH : LOW);
 }

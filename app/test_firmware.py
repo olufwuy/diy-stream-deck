@@ -240,6 +240,10 @@ def main() -> None:
     firmware.flash(reader, lambda text: None)
     assert calls[-1] == ("upload", 0, firmware.BOOTSEL_PORT), calls
     reader.stop()
+    # ответы платы на команды (шаг 8d) — не события кнопок
+    for line in (b"OK\r\n", b"ERR\n", b"V1\n", b"K1 03 10\n", b"E2\n", b"C3 00E9\n"):
+        assert device.parse_line(line) is None, line
+    assert device.parse_line(b"D3\r\n") == (3, True)
     print("OK")
 
 
