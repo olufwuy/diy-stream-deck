@@ -89,7 +89,8 @@ RU = {
         "яркость, гасить во сне, мигать при смене пресета.",
     "Device memory": "Память устройства",
     "Work without the app": "Работают без программы",
-    "no, needs HID firmware (KEY mode)": "нет — нужна HID-прошивка (режим KEY)",
+    "{n} button(s) in KEY mode": "кнопок в режиме KEY: {n}",
+    "no buttons in KEY mode": "нет кнопок в режиме KEY",
     "Free pins (encoders)": "Свободные пины (энкодеры)",
     "Firmware": "Прошивка",
     "The firmware does not report its version yet. To upload it from the app, use Settings → Flash.":

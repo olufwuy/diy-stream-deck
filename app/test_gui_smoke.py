@@ -130,6 +130,33 @@ def scenario(app):
         for number in range(1, 9):
             buttons._select(number)
             app.processEvents()
+    # переключатель «Device / Program» (mode: key)
+    buttons.view_preset(preset_logic.active(data))
+    pid = buttons._active
+    buttons._edit_preset(lambda pr: pr.__setitem__("1", {"action": "key", "keys": "a", "label": "x"}))
+    buttons._select(1)
+    ins = buttons.inspector
+    assert ins._seg_key.isEnabled()
+    ins._seg_key.click()
+    assert buttons._data["presets"][pid]["1"]["mode"] == "key" and buttons._data["presets"][pid]["1"]["label"] == "x"
+    assert ins._seg_key.isChecked() and not ins._seg_event.isChecked()
+    ins._seg_event.click()
+    assert "mode" not in buttons._data["presets"][pid]["1"] and ins._seg_event.isChecked()
+    ins._seg_key.click()
+    buttons._edit_preset(lambda pr: pr.__setitem__("1", {"action": "text", "text": "hi", "mode": "key"}))
+    assert buttons._data["presets"][pid]["1"]["mode"] == "key" and not ins._seg_key.isEnabled()
+    assert ins._view.mode == "event" and ins._seg_event.isChecked()
+    buttons._edit_preset(lambda pr: pr.__setitem__("1", {"action": "key", "keys": "a", "mode": "key"}))
+    assert ins._view.mode == "key" and ins._seg_key.isEnabled()
+    ins.set_editable(False)
+    ins.set_editable(True)
+    assert ins._seg_key.isEnabled()
+    saves = []
+    buttons._save = lambda: saves.append(1)
+    ins._seg_key.click()
+    assert not saves and ins._seg_key.isChecked()
+    del buttons._save
+    buttons._edit_preset(lambda pr: pr.pop("1"))
     buttons.set_connected(True)
     buttons.on_button_event(1, True)
     buttons.on_button_event(1, False)

@@ -17,6 +17,8 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QPlainTex
                                QSizePolicy, QVBoxLayout, QWidget)
 from serial.tools import list_ports
 
+import hidmap
+import presets as preset_logic
 from config import BUTTON_COUNT
 from gui import theme
 from gui.widgets import ComboBox
@@ -272,9 +274,10 @@ class DevicePage(QWidget):
                                        "LEDs under the buttons: brightness, off when asleep, blink on preset change."),
                                     "Note", wrap=True))
 
-        memory = Card(tr("Device memory"), _label(tr("later"), "PickerSoon"))
+        memory = Card(tr("Device memory"))
         mem_info = InfoRows()
-        mem_info.add("mode", tr("Work without the app"), tr("no, needs HID firmware (KEY mode)"), muted=True)
+        self._mode_value = mem_info.add("mode", tr("Work without the app"))
+        self.set_config({})
         mem_info.add("used", tr("Buttons"), USED_PINS, mono=True)
         mem_info.add("free", tr("Free pins (encoders)"), FREE_PINS, mono=True)
         memory.body.addWidget(mem_info)
@@ -326,6 +329,18 @@ class DevicePage(QWidget):
         self._update_suppress()
 
     # --- события извне ---
+
+    def set_config(self, data: dict) -> None:
+        """Сколько кнопок активного пресета плата выполняет сама (режим KEY)."""
+        all_presets = data.get("presets")
+        buttons = all_presets.get(preset_logic.active(data)) if isinstance(all_presets, dict) else None
+        buttons = buttons if isinstance(buttons, dict) else {}
+        count = sum(hidmap.button_command(buttons.get(str(n)), n)[0] in "KC" for n in range(1, BUTTON_COUNT + 1))
+        label = self._mode_value
+        label.setText(tr("{n} button(s) in KEY mode", n=count) if count else tr("no buttons in KEY mode"))
+        label.setObjectName("InfoValue" if count else "InfoValueMuted")
+        label.style().unpolish(label)
+        label.style().polish(label)
 
     def set_port(self, port: Optional[str]) -> None:
         if port != self._port:

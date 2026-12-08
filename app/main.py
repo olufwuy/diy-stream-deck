@@ -343,6 +343,7 @@ def _run() -> int:
         buttons_page.set_config(data, error)
         presets_page.set_config(data, error)
         macros_page.set_config(data, error)
+        device_page.set_config(data)
         active = presets.active(data)
         tray.set_presets([(pid, presets.title(data, pid), presets.color(data, pid)) for pid in presets.ids(data)],
                          active, enabled=not error)

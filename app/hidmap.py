@@ -64,6 +64,15 @@ def _command(raw, number: int) -> str:
     return f"K{number} {mods:02X} {_HID[vk]:02X}"
 
 
+def can_run_on_device(raw) -> bool:
+    """Действие кнопки можно отдать плате (то же правило, что в button_command), режим не смотрим."""
+    try:
+        _command(raw, 1)
+    except ValueError:
+        return False
+    return True
+
+
 def button_command(raw, number: int, warn: bool = False) -> str:
     """raw — настройка кнопки из config.json или None. Не key-режим или неподходящее действие -> `E<n>`."""
     if not isinstance(raw, dict) or raw.get("mode") != "key":

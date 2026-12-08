@@ -68,8 +68,6 @@ RU = {
     "File...": "Файл…",
     "Device": "Устройство",
     "Program": "Программа",
-    "Coming when the firmware can press keys by itself (HID)":
-        "Появится, когда прошивка научится сама нажимать клавиши (HID)",
     "Performed by": "Кто выполняет",
     "Backlight": "Подсветка",
     "Run now": "Выполнить сейчас",

@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 import audio
+from hidmap import can_run_on_device
 import obs
 import presets
 from gui.icons import TILE_ICONS
@@ -112,6 +113,7 @@ class ButtonView:
     label: str = ""                     # подпись как в конфиге (может быть пустой)
     icon: str = "empty"                 # ключ из TILE_ICONS
     color: Optional[str] = None         # цвет подсветки "#RRGGBB" или None
+    device_ok: bool = False             # действие подходит для режима key (выполняет плата)
     mode: str = "event"                 # "event" — выполняет программа, "key" — устройство
     category: str = ""                  # «Keyboard», «Media»
     action: str = ""                    # «Key combination», «Play / pause»; пусто — не назначена
@@ -147,7 +149,8 @@ def describe(number: int, raw: Optional[dict], data: Optional[dict] = None) -> B
     color = raw.get("color")
     if isinstance(color, str) and len(color) == 7 and color.startswith("#"):
         view.color = color.upper()
-    if raw.get("mode") == "key":
+    view.device_ok = can_run_on_device(raw)
+    if raw.get("mode") == "key" and view.device_ok:
         view.mode = "key"
 
     kind = raw.get("action")

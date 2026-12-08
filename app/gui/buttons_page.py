@@ -207,6 +207,7 @@ class Inspector(QWidget):
     app_edited = Signal(str)             # только непустое имя приложения
     command_chosen = Signal(str)
     step_edited = Signal(int)            # шаг громкости, %
+    mode_chosen = Signal(str)            # "key" — выполняет плата, "event" — программа
     color_chosen = Signal(object)        # "#RRGGBB" или None
     clear_requested = Signal()
     run_requested = Signal()
@@ -450,7 +451,7 @@ class Inspector(QWidget):
         self._info_panel = self._boxed("", self._info_note)
         self._info_title = self._info_panel.layout().itemAt(0).widget()
 
-        # --- кто выполняет: «Устройство» станет доступно, когда в прошивке появится HID (режим key) ---
+        # --- кто выполняет: «Устройство» (mode: key) — только для клавиши / комбинации / медиаклавиши ---
         segmented = QFrame()
         segmented.setObjectName("Segmented")
         seg = QHBoxLayout(segmented)
@@ -459,11 +460,12 @@ class Inspector(QWidget):
         self._seg_key = QPushButton(tr("Device"))
         self._seg_event = QPushButton(tr("Program"))
         for button in (self._seg_key, self._seg_event):
-            button.setObjectName("Segment")
+            button.setObjectName("SegmentLive")   # живой переключатель, как «Пустой / Копия» в окне пресета
             button.setCheckable(True)
-            button.setEnabled(False)
+            button.setCursor(Qt.PointingHandCursor)
             seg.addWidget(button)
-        self._seg_key.setToolTip(tr("Coming when the firmware can press keys by itself (HID)"))
+        self._seg_key.clicked.connect(lambda: self.mode_chosen.emit("key"))
+        self._seg_event.clicked.connect(lambda: self.mode_chosen.emit("event"))
         self._mode_note = _label(name="Note", wrap=True)
         self._mode_box = self._boxed(tr("Performed by"), segmented, self._mode_note)
 
@@ -635,8 +637,9 @@ class Inspector(QWidget):
 
         self._seg_key.setChecked(view.mode == "key")
         self._seg_event.setChecked(view.mode != "key")
+        self._seg_key.setEnabled(self._editable and view.device_ok)
         self._mode_note.setText(mode_notes()[view.mode])
-        self._mode_box.setVisible(assigned)
+        self._mode_box.setVisible(assigned and view.device_ok)   # плата умеет только клавиши — для прочего выбора нет
 
         for swatch in self._swatches:
             swatch.checked = swatch.color == view.color
@@ -713,8 +716,9 @@ class Inspector(QWidget):
                        self._command_combo, self._step_spin, self._clear_button, self._record, self._media_key_combo,
                        self._preset_combo, self._text_edit, self._macro_combo, self._path_edit, self._args_edit,
                        self._path_browse, self._target_edit, self._folder_browse, self._file_browse,
-                       self._sessions_button, *self._swatches):
+                       self._sessions_button, self._seg_event, *self._swatches):
             widget.setEnabled(editable)
+        self._seg_key.setEnabled(editable and self._view.device_ok)
 
     def focus_main_field(self) -> None:
         """После смены типа действия — сразу в поле, текст выделен, чтобы печатать поверх."""
@@ -990,6 +994,7 @@ class ButtonsPage(QWidget):
         ins.label_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("label", text), typing=True))
         ins.icon_chosen.connect(lambda name: self._edit(lambda b: self._set_optional(b, "icon", name)))
         ins.color_chosen.connect(lambda color: self._edit(lambda b: self._set_optional(b, "color", color)))
+        ins.mode_chosen.connect(self._on_mode_chosen)
         ins.keys_edited.connect(lambda text: self._edit(lambda b: b.__setitem__("keys", text), typing=True))
         ins.app_edited.connect(lambda text: self._edit(
             lambda b: b.__setitem__("target" if b.get("action") == "obs" else "app", text), typing=True))
@@ -1115,13 +1120,20 @@ class ButtonsPage(QWidget):
         else:
             button.pop(key, None)
 
+    def _on_mode_chosen(self, mode: str) -> None:
+        if mode == self.inspector._view.mode:   # тот же сегмент — не пишем конфиг, галочку возвращаем
+            self.inspector.show_button(self.inspector._view)
+            return
+        self._edit(lambda b: self._set_optional(b, "mode", "key" if mode == "key" else ""))
+
     def _edit_preset(self, mutate: Callable[[dict], None], typing: bool = False) -> None:
         """Изменить активный пресет в копии конфига, показать и сохранить (текст — с паузой).
         Копия, а не правка на месте: self._data должен совпадать с тем, что лежит в ConfigStore."""
         if not self._active or self._error:
             return
         data = copy.deepcopy(self._data)
-        mutate(data["presets"][self._active])
+        preset = data["presets"][self._active]
+        mutate(preset)
         self._data = data
         self._refresh_views()
         if typing:
