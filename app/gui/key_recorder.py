@@ -1,23 +1,170 @@
 """Запись клавиши или комбинации с клавиатуры → строка для config.json ("ctrl+shift+m").
 
-Пока идёт запись, все нажатия в окне программы перехватываются (фильтр событий на всё приложение).
+Пока идёт запись, ставится низкоуровневый хук клавиатуры Windows (WH_KEYBOARD_LL): он видит клавиши
+раньше системы и глотает их, поэтому можно записать Alt+Tab, Win+D, Alt+F4, одиночный Win.
+Нельзя только то, что Windows перехватывает на уровне ядра: Ctrl+Alt+Del и Win+L.
+Нажатия, посланные программно (флаг INJECTED: макросы, keys.py), хук пропускает.
+Хук один на весь модуль и не зависит от жизни рекордера: если рекордер удалён, хук снимается.
+Если хук поставить не удалось — работает фильтр событий Qt (системные сочетания тогда не записать).
+
 Комбинация фиксируется на первой обычной клавише (с зажатыми модификаторами). Если отпустить
 одни модификаторы — записываются они (например "rctrl" для push-to-talk).
 Esc без модификаторов — отмена; клик мышью или уход из окна — тоже отмена.
 
-Код клавиши берём из nativeVirtualKey — тот же VK, которым keys.py потом нажимает клавишу,
-поэтому запись не зависит от раскладки (Ctrl+С в русской = ctrl+c).
-Ограничение Windows: сочетания, которые система обрабатывает сама (Alt+Tab, Win+L, Ctrl+Alt+Del,
-Win+D…), записать нельзя — их можно вписать вручную.
+Хук держится и после записи, пока не отпущены все клавиши, нажатые во время неё: иначе одинокий
+key-up Alt/Win уйдёт в систему и откроет меню/«Пуск». Подстраховка — снятие хука через ~3 с.
+
+Код клавиши — VK, тот же, которым keys.py потом нажимает клавишу, поэтому запись не зависит
+от раскладки (Ctrl+С в русской = ctrl+c).
 """
 
+import ctypes
+import functools
+import logging
+import sys
+import weakref
+from ctypes import wintypes
 from typing import Optional
 
-from PySide6.QtCore import QEvent, QObject, Signal
+from PySide6.QtCore import QEvent, QObject, QTimer, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
+import shiboken6
+
+log = logging.getLogger("gui")
 
 VK_ESCAPE = 0x1B
+WH_KEYBOARD_LL, HC_ACTION = 13, 0
+WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x100, 0x101, 0x104, 0x105
+LLKHF_INJECTED = 0x10
+HOOK_TAIL_MS = 3000          # через сколько снять хук, даже если клавиши не отпущены
+
+
+class KBDLLHOOKSTRUCT(ctypes.Structure):
+    _fields_ = [("vkCode", wintypes.DWORD), ("scanCode", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("time", wintypes.DWORD), ("dwExtraInfo", ctypes.c_size_t)]
+
+
+if sys.platform == "win32":
+    _user32 = ctypes.WinDLL("user32", use_last_error=True)
+    _HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t)
+    _user32.SetWindowsHookExW.argtypes = [ctypes.c_int, _HOOKPROC, wintypes.HINSTANCE, wintypes.DWORD]
+    _user32.SetWindowsHookExW.restype = ctypes.c_void_p
+    _user32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+    _user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+    _user32.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t]
+    _user32.CallNextHookEx.restype = ctypes.c_ssize_t
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    _kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+# --- единственный хук на модуль ---
+_hook = None             # хэндл хука (None — не стоит)
+_owner = None            # weakref на KeyRecorder, которому достаются клавиши
+_owner_token = None      # метка того же владельца для destroyed (не держит сам объект)
+_down: set[int] = set()  # VK, нажатые при хуке и ещё не отпущенные (живёт вместе с хуком)
+_tail_timer: Optional[QTimer] = None
+
+
+def _set_hook():
+    """Поставить хук, вернуть хэндл или None (в тесте подменяется)."""
+    if sys.platform != "win32":
+        return None
+    h = _user32.SetWindowsHookExW(WH_KEYBOARD_LL, _proc, _kernel32.GetModuleHandleW(None), 0)
+    if not h:
+        log.warning("SetWindowsHookEx failed, error %s", ctypes.get_last_error())
+    return h or None
+
+
+def _unset_hook(h) -> None:
+    if not _user32.UnhookWindowsHookEx(h):
+        log.warning("UnhookWindowsHookEx failed, error %s", ctypes.get_last_error())
+
+
+def _install() -> None:
+    global _hook, _tail_timer
+    if _hook:
+        return
+    try:
+        _hook = _set_hook()
+    except Exception:
+        log.exception("keyboard hook")
+        return
+    if _tail_timer is None:                          # страховочный таймер и выход — один раз на модуль
+        app = QApplication.instance()
+        _tail_timer = QTimer(app)
+        _tail_timer.setSingleShot(True)
+        _tail_timer.setInterval(HOOK_TAIL_MS)
+        _tail_timer.timeout.connect(_unhook)
+        app.aboutToQuit.connect(_unhook)
+
+
+def _unhook() -> None:
+    global _hook
+    if _tail_timer is not None:
+        _tail_timer.stop()
+    h, _hook = _hook, None
+    _down.clear()
+    if h:
+        _unset_hook(h)
+
+
+def _unhook_if_idle() -> None:
+    """Отложенное снятие: за тик могла начаться новая запись — тогда хук ей ещё нужен."""
+    owner = _owner_alive()
+    if owner is None or (not owner._active and not _down):
+        _unhook()
+
+
+def _owner_alive():
+    obj = _owner() if _owner else None
+    return obj if obj is not None and shiboken6.isValid(obj) else None
+
+
+def _on_owner_destroyed(token, *_) -> None:
+    # Во время destroyed обёртка ещё «жива» (isValid), поэтому сверяем метку владельца, а не weakref.
+    if _hook and _owner_token is token:
+        _unhook()
+
+
+def _handle(wparam: int, vk: int, flags: int) -> bool:
+    """Событие хука. True — проглотить. Только состояние: сигналы и снятие хука — отложенно."""
+    if flags & LLKHF_INJECTED:
+        return False
+    owner = _owner_alive()
+    if owner is None:                                # владелец удалён — хук больше никому не нужен
+        QTimer.singleShot(0, _unhook_if_idle)
+        return False
+    if wparam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+        if not owner._active:
+            return False
+        if vk not in _down:                          # повтор (vk уже зажата) глотаем без обработки
+            _down.add(vk)
+            owner._later(owner._on_down, vk)
+        return True
+    if wparam in (WM_KEYUP, WM_SYSKEYUP) and vk in _down:
+        _down.discard(vk)
+        if owner._active:
+            owner._later(owner._on_up, vk)
+        elif not _down:
+            QTimer.singleShot(0, _unhook_if_idle)
+        return True
+    return False
+
+
+def _callback(code, wparam, lparam):
+    try:
+        if code == HC_ACTION:
+            kb = KBDLLHOOKSTRUCT.from_address(lparam)
+            if _handle(wparam, kb.vkCode, kb.flags):
+                return 1
+    except Exception:
+        log.exception("keyboard hook callback")
+    return _user32.CallNextHookEx(None, code, wparam, lparam)
+
+
+# один раз на всё время жизни процесса: ctypes-thunk не освобождается, пока Windows может вызвать его
+_proc = _HOOKPROC(_callback) if sys.platform == "win32" else None
 
 # VK → имя модификатора (общие коды Windows и левые/правые)
 _MODIFIERS = {
@@ -68,34 +215,52 @@ class KeyRecorder(QObject):
         self._active = False
         self._held: set[str] = set()     # зажатые сейчас модификаторы
         self._peak: set[str] = set()     # все модификаторы, зажатые за эту попытку
+        self._token = object()
+        self.destroyed.connect(functools.partial(_on_owner_destroyed, self._token))
 
     @property
     def active(self) -> bool:
         return self._active
 
     def start(self) -> None:
+        global _owner, _owner_token
         if self._active:
             return
         self._active = True
         self._held.clear()
         self._peak.clear()
+        _owner = weakref.ref(self)
+        _owner_token = self._token
+        if _tail_timer is not None:
+            _tail_timer.stop()
+        _install()                                   # если хук ещё стоит (хвост) — переиспользуется
         QApplication.instance().installEventFilter(self)
         self.active_changed.emit(True)
 
     def cancel(self) -> None:
-        self._stop()
+        self._stop(tail=False)
 
-    def _stop(self) -> None:
-        if not self._active:
+    def _stop(self, tail: bool = True) -> None:
+        """tail=True: хук оставить, пока не отпустят нажатые клавиши (но не дольше HOOK_TAIL_MS)."""
+        if self._active:
+            self._active = False
+            QApplication.instance().removeEventFilter(self)
+            self.active_changed.emit(False)
+        if not _hook or _owner_alive() is not self:
             return
-        self._active = False
-        QApplication.instance().removeEventFilter(self)
-        self.active_changed.emit(False)
+        if tail and _down:
+            _tail_timer.start()
+        else:
+            _unhook()
 
     def _finish(self, text: str) -> None:
         self._stop()
         if text:
             self.recorded.emit(text)
+
+    def _later(self, fn, *args) -> None:
+        """Вызвать позже в главном потоке (из хука нельзя: лимит ~300 мс); не вызовется после удаления self."""
+        QTimer.singleShot(0, self, lambda: fn(*args))
 
     def eventFilter(self, obj: QObject, event: QEvent) -> bool:
         kind = event.type()
@@ -108,14 +273,23 @@ class KeyRecorder(QObject):
         if kind == QEvent.KeyRelease:
             self._on_release(event)
             return True
-        if kind in (QEvent.MouseButtonPress, QEvent.ApplicationDeactivate):
-            self._stop()                             # клик/переключение окна — отмена, клик проходит дальше
+        if kind == QEvent.MouseButtonPress:
+            self._stop(tail=False)                   # клик — отмена, клик проходит дальше
+        elif kind == QEvent.ApplicationDeactivate:
+            self._stop()                             # уход из окна — отмена; хук ждёт отпускания клавиш
         return False
 
     def _on_press(self, event: QKeyEvent) -> None:
-        if event.isAutoRepeat():
+        if not event.isAutoRepeat():
+            self._on_down(event.nativeVirtualKey())
+
+    def _on_release(self, event: QKeyEvent) -> None:
+        if not event.isAutoRepeat():
+            self._on_up(event.nativeVirtualKey())
+
+    def _on_down(self, vk: int) -> None:
+        if not self._active:
             return
-        vk = event.nativeVirtualKey()
         if vk == VK_ESCAPE and not self._held:
             self._stop()
             return
@@ -129,11 +303,9 @@ class KeyRecorder(QObject):
             return
         self._finish(combo_text(self._held, name))
 
-    def _on_release(self, event: QKeyEvent) -> None:
-        if event.isAutoRepeat():
-            return
-        name = _MODIFIERS.get(event.nativeVirtualKey())
-        if name is None:
+    def _on_up(self, vk: int) -> None:
+        name = _MODIFIERS.get(vk)
+        if name is None or not self._active:
             return
         self._held.discard(name)
         if not self._held and self._peak:            # отпустили одни модификаторы — записываем их
