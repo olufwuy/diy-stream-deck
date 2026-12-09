@@ -118,7 +118,7 @@
     <header>
       <div>
         <h1 id="pageTitle"></h1>
-        <div class="sub"><span data-i18n="updated"></span> <span id="updated">08.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
+        <div class="sub"><span data-i18n="updated"></span> <span id="updated">09.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
       </div>
       <div class="seg" id="filter">
         <button data-f="all" class="active" data-i18n="f_all"></button>
@@ -155,6 +155,8 @@ const PHASES = [
       text: ["The device sends keys itself: works without the app, in games and admin windows. Settings live in flash.",
              "Устройство само шлёт клавиши: работает без программы, в играх и окнах администратора. Настройки — во flash."],
       steps: [[["8d firmware: HID, commands, EEPROM (1c10152)", "8d прошивка: HID, команды, EEPROM (1c10152)"], 1], [["8e app sends key bindings (8517471)", "8e программа шлёт назначения (8517471)"], 1], [["8f KEY switch in the UI", "8f переключатель KEY в интерфейсе"], 1]] },
+    { n: "8g", title: ["Mute KEY buttons during the button test", "KEY-кнопки молчат во время теста кнопок"], status: "done", date: "09.12",
+      text: ["New firmware command: the board still reports presses but sends no keys while the Device page is open. Resumes by itself if the app disconnects.", "Новая команда прошивки: пока открыт раздел «Устройство», плата сообщает о нажатиях, но клавиш не шлёт. Сама возвращает клавиши, если программа отключилась."] },
     { n: "5", title: ["Button backlight", "Подсветка кнопок"], status: "someday",
       text: ["The app drives colors: mic muted, stream live, etc. Design colors are already in config.json.",
              "Программа управляет цветом: микрофон выключен, идёт стрим и т.д. Цвета из дизайна уже есть в config.json."] },
@@ -189,7 +191,7 @@ const PHASES = [
     { n: "13c", title: ["Device item merged with connection status", "«Устройство» объединено со статусом подключения"], status: "done", commit: "23f3471", date: "08.12",
       text: ["Settings moved to the bottom; one Device item with a status dot on the icon replaces the separate status card. Icons and the item stay put when the menu collapses.", "«Настройки» внизу; один пункт «Устройство» с цветной точкой на иконке вместо отдельной карточки статуса. Иконки и пункт не сдвигаются при сворачивании меню."] },
     { n: "14", title: ["Drag-and-drop macro steps", "Перетаскивание шагов макроса"], status: "done", commit: "f119993", date: "07.12" },
-    { n: "15", title: ["Record system shortcuts (Alt+Tab, Win+D…)", "Запись системных сочетаний (Alt+Tab, Win+D…)"], status: "next",
+    { n: "15", title: ["Record system shortcuts (Alt+Tab, Win+D…)", "Запись системных сочетаний (Alt+Tab, Win+D…)"], status: "done", commit: "1c77061", date: "09.12",
       text: ["While recording, a low-level keyboard hook swallows keys so Windows does not act on them. Ctrl+Alt+Del and Win+L stay impossible.", "Пока идёт запись, низкоуровневый перехват клавиатуры забирает нажатия, и Windows их не выполняет. Ctrl+Alt+Del и Win+L — по-прежнему нельзя."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
@@ -212,7 +214,7 @@ const PHASES = [
     { n: "9e", title: ["Clean build dist/DIYStreamDeck", "Чистая сборка dist/DIYStreamDeck"], status: "done", commit: "6e0e07b", date: "04.12" },
     { n: "9f", title: ["README “build your own stream deck”", "README «как собрать свой стримдек»"], status: "done", commit: "d154634", date: "04.12" },
     { n: "11", title: ["Clear errors on startup and at runtime", "Понятные ошибки при запуске и работе"], status: "done", commit: "6ad335c", date: "05.12" },
-    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "todo",
+    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "next",
       text: ["Install and build are verified, upload is not yet.", "Установка и сборка проверены, загрузка — ещё нет."] },
     { n: "—", title: ["Single .exe (PyInstaller)", "Один .exe (PyInstaller)"], status: "todo",
       text: ["Optional. Check compatibility with WinRT and PySide6.", "По желанию. Проверить совместимость с WinRT и PySide6."] },

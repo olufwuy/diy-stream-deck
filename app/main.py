@@ -237,7 +237,7 @@ def _run() -> int:
             runner.release_all()
         bridge.device_status.emit(port)
 
-    reader = DeviceReader(on_event, on_status)
+    reader = DeviceReader(on_event, on_status, suppress_actions)
     reader.preferred_port = settings.get("port") or None
     sync_device()
 

@@ -12,7 +12,10 @@
 //     "C<n> <usage hex>"          — кнопка n = медиа (Consumer Control), напр. "C1 00E9"
 //     "E<n>"                      — кнопка n только шлёт D/U (по умолчанию)
 //     "S"                         — записать раскладку в EEPROM (если изменилась)
-//     "?"                         — вывести "V1", по строке на слот ("K1 03 10", "E2", ...), "OK"
+//     "P1"                        — пауза HID на 5 с (аренда, повторный P1 продлевает); D/U шлются как обычно
+//     "P0"                        — снять паузу сразу (пауза только в RAM; снимается и при закрытии порта)
+//     "?"                         — вывести "V1", по строке на слот ("K1 03 10", "E2", ...),
+//                                   "P0"/"P1" (пауза), "OK"
 //   На K/C/E/S ответ "OK", на ошибку "ERR". Изменение K/C/E действует сразу (в RAM).
 //   Модификаторы: 01 Ctrl, 02 Shift, 04 Alt, 08 Win (левые).
 //
@@ -39,6 +42,7 @@ struct Button {
   bool rawPressed;      // последнее прочитанное «сырое» состояние
   bool stablePressed;   // подтверждённое состояние (после антидребезга)
   uint32_t changedAt;   // когда сырое состояние последний раз менялось
+  bool hidMuted;        // нажата во время паузы HID: HID только со следующего нажатия
 };
 
 Button buttons[BUTTON_COUNT];
@@ -56,6 +60,19 @@ Slot slots[BUTTON_COUNT];
 const uint8_t EE_MAGIC = 0xD5;
 const uint8_t EE_VERSION = 1;
 const size_t EE_SIZE = 256;
+
+// Пауза HID (аренда от программы, только RAM).
+const uint32_t PAUSE_MS = 5000;
+bool hidPaused = false;
+uint32_t pauseStart = 0;
+
+void setPause(bool on) {
+  hidPaused = on;
+  if (!on) return;
+  pauseStart = millis();
+  // Зажатое сейчас не должно нажаться посреди удержания после паузы; из HID-отчёта оно пропадёт → отпустится.
+  for (uint8_t i = 0; i < BUTTON_COUNT; i++) buttons[i].hidMuted |= buttons[i].stablePressed;
+}
 
 void sendEvent(char type, uint8_t number) {
   // Пишем только если монитор/программа реально открыли порт (DTR),
@@ -155,6 +172,10 @@ void handleLine(const char *line) {
   if (c == '?' && line[1] == 0) {
     reply("V1");
     for (uint8_t i = 0; i < BUTTON_COUNT; i++) printSlot(i);
+    reply(hidPaused ? "P1" : "P0");
+    reply("OK");
+  } else if (c == 'P' && (line[1] == '0' || line[1] == '1') && line[2] == 0) {
+    setPause(line[1] == '1');
     reply("OK");
   } else if (c == 'S' && line[1] == 0) {
     saveSlots();
@@ -199,7 +220,7 @@ void updateHid() {
   uint8_t mods = 0, n = 0;
   uint16_t cons = 0;
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
-    if (!buttons[i].stablePressed) continue;
+    if (!buttons[i].stablePressed || buttons[i].hidMuted) continue;
     if (slots[i].mode == M_KEY) {
       mods |= slots[i].mods;
       if (slots[i].code && n < 6) keys[n++] = (uint8_t)slots[i].code;
@@ -239,7 +260,7 @@ void setup() {
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
     pinMode(BUTTON_PINS[i], INPUT_PULLUP);
     bool pressed = digitalRead(BUTTON_PINS[i]) == LOW;  // замкнута на GND = нажата
-    buttons[i] = {pressed, pressed, now};
+    buttons[i] = {pressed, pressed, now, false};
   }
 }
 
@@ -250,6 +271,9 @@ void loop() {
 
   uint32_t now = millis();
   bool anyPressed = false;
+
+  // Пауза кончается сама: аренда истекла или порт закрыт (DTR упал).
+  if (hidPaused && (!Serial || now - pauseStart >= PAUSE_MS)) hidPaused = false;
 
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
     Button &b = buttons[i];
@@ -262,6 +286,7 @@ void loop() {
     } else if (pressed != b.stablePressed && now - b.changedAt >= DEBOUNCE_MS) {
       // Новое состояние продержалось DEBOUNCE_MS — принимаем.
       b.stablePressed = pressed;
+      b.hidMuted = pressed && hidPaused;  // при отпускании сбрасывается
       sendEvent(pressed ? 'D' : 'U', i + 1);
     }
 

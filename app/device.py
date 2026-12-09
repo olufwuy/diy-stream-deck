@@ -1,6 +1,8 @@
 """Связь с Pico: поиск по USB VID/PID, чтение событий кнопок, автопереподключение.
 
 Протокол (115200, строки): "D<n>" — кнопка n нажата, "U<n>" — отпущена.
+Пока выставлен suppress (тест кнопок), плате шлётся "P1" (пауза HID на 5 с) не реже раза в PAUSE_RENEW_SECONDS,
+при снятии — один "P0".
 
 Запуск отдельно для проверки:  py app/device.py
 """
@@ -24,6 +26,7 @@ PICO_USB_IDS = [
 ]
 BAUDRATE = 115200
 RETRY_SECONDS = 2.0        # как часто искать плату, если её нет
+PAUSE_RENEW_SECONDS = 2.0  # аренда паузы HID на плате — 5 с, продлеваем с запасом
 READ_TIMEOUT = 0.5         # чтобы поток быстро замечал stop()
 
 EVENT_RE = re.compile(r"^([DU])([1-8])$")
@@ -62,7 +65,12 @@ def parse_line(raw: bytes) -> Optional[tuple[int, bool]]:
 class DeviceReader:
     """Фоновый поток: ищет Pico, читает события, переподключается сам."""
 
-    def __init__(self, on_event: EventCallback, on_status: Optional[StatusCallback] = None):
+    def __init__(self, on_event: EventCallback, on_status: Optional[StatusCallback] = None,
+                 suppress: Optional[threading.Event] = None):
+        self._suppress = suppress or threading.Event()   # поднят — плате держим паузу HID
+        self._clock = time.monotonic                     # подменяется в тестах
+        self._pause_sent_at: Optional[float] = None      # когда послали последний P1; None — паузы у платы нет
+        self._pause_err_logged = False
         self._on_event = on_event
         self._on_status = on_status or (lambda port: None)
         self._stop = threading.Event()
@@ -107,6 +115,26 @@ class DeviceReader:
             self._commands_dirty = False
         ser.write(b"".join(line.encode("ascii") + b"\n" for line in lines))   # ошибка записи = обрыв связи, как при чтении
         log.info("Плате отправлено строк: %d", len(lines))
+
+    def _sync_pause(self, ser) -> None:
+        """P1 раз в PAUSE_RENEW_SECONDS, пока флаг поднят; один P0 при снятии."""
+        now = self._clock()
+        if self._suppress.is_set():
+            if self._pause_sent_at is None or now - self._pause_sent_at >= PAUSE_RENEW_SECONDS:
+                ser.write(b"P1\n")
+                self._pause_sent_at = now
+        elif self._pause_sent_at is not None:
+            ser.write(b"P0\n")
+            self._pause_sent_at = None
+
+    def _on_reply(self, line: str) -> None:
+        # Ответы OK/ERR не разбираем; ERR вскоре после P1 — скорее всего старая прошивка без паузы.
+        # shortcut: ERR может быть и ответом на K/C/E из того же окна — это лишь строка в логе, поэтому «возможно».
+        if (line == "ERR" and self._pause_sent_at is not None and not self._pause_err_logged
+                and self._clock() - self._pause_sent_at < 1.0):
+            self._pause_err_logged = True
+            log.info("Плата ответила ERR вскоре после P1: возможно, прошивка без паузы HID — "
+                     "кнопки режима KEY в тесте будут нажимать")
 
     def set_preferred_port(self, port: Optional[str]) -> None:
         """Выбрать порт вручную (None — снова авто). Если сейчас подключены к другому — переподключиться."""
@@ -188,16 +216,19 @@ class DeviceReader:
             log.info("Подключено: %s", port)
             self._set_port(port)
             self._send_commands(ser, force=True)
+            self._pause_sent_at = None   # у новой сессии платы паузы нет
             while not self._stop.is_set() and not self._paused.is_set():
                 if self._reconnect.is_set():
                     log.info("Переподключаюсь к %s по запросу", port)
                     return True
                 self._send_commands(ser)
+                self._sync_pause(ser)
                 raw = ser.readline()
                 if not raw:
                     continue  # таймаут, просто проверяем stop и читаем дальше
                 event = parse_line(raw)
                 if event is None:
+                    self._on_reply(raw.decode("ascii", errors="ignore").strip())
                     log.debug("Непонятная строка: %r", raw)
                     continue
                 try:
