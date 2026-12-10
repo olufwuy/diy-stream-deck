@@ -380,3 +380,6 @@
    release/config.json. Почта в истории заменена на noreply-адрес GitHub (хэши коммитов сменились). Установщик — в Releases:
    поднять APP_VERSION, `tools/build_installer.bat`, `gh release create v<версия> dist/DIYStreamDeck-Setup.exe`.
    Роадмап онлайн — GitHub Pages из docs/ (docs/.nojekyll). Скриншоты для README — docs/images/.
+   `/checkpoint` сам делает `git push`. Перед отправкой git запускает `.githooks/pre-push` → tools/check_push.py: смотрит все неотправленные
+   коммиты и останавливает push, если там личное или временное. На новом устройстве включить: `git config core.hooksPath .githooks`.
+   Самопроверка — app/test_check_push.py.

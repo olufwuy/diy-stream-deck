@@ -1,0 +1,3 @@
+#!/bin/sh
+# Проверка перед git push. Включается один раз на копию: git config core.hooksPath .githooks
+PYTHONUTF8=1 exec py "$(git rev-parse --show-toplevel)/tools/check_push.py"
