@@ -6,6 +6,16 @@ A do-it-yourself 8-button macro pad on a Raspberry Pi Pico, with a Windows app t
 
 ![Buttons page: a 2×4 grid of buttons and the settings of the selected one](docs/images/buttons.png)
 
+## Install the app
+
+1. Download [`DIYStreamDeck-Setup.exe`](https://github.com/olufwuy/diy-stream-deck/releases/latest/download/DIYStreamDeck-Setup.exe) and run it. It needs no administrator rights.
+2. Windows SmartScreen may say "Windows protected your PC", because the installer is not digitally signed. Click **More info**, then **Run anyway**.
+3. To update, install the new version over the old one. Your buttons and settings are kept.
+
+First time? [Build the device](#build-the-device) and [flash the board](#flash-the-board) too.
+
+Buttons, settings and the log are stored in `%LOCALAPPDATA%\DIYStreamDeck`.
+
 ## Features
 
 - **Keyboard:** single keys, combinations (Alt+Tab, Win+D…), media keys, typing any text.
@@ -41,14 +51,6 @@ Connect one leg of each button to its GP pin and the other leg to any GND pin. N
 | **Pico pin** | GP2 | GP3 | GP4 | GP5 | GP6 | GP7 | GP8 | GP9 |
 
 The layout is 2×4: buttons 1–4 are the top row, 5–8 the bottom row.
-
-## Install the app
-
-1. Download [`DIYStreamDeck-Setup.exe`](https://github.com/olufwuy/diy-stream-deck/releases/latest/download/DIYStreamDeck-Setup.exe) and run it. It needs no administrator rights.
-2. Windows SmartScreen may say "Windows protected your PC", because the installer is not digitally signed. Click **More info**, then **Run anyway**.
-3. To update, install the new version over the old one. Your buttons and settings are kept.
-
-Buttons, settings and the log are stored in `%LOCALAPPDATA%\DIYStreamDeck`.
 
 ## Flash the board
 

@@ -223,7 +223,7 @@ const PHASES = [
       text: ["No Python or admin rights needed. Built with PyInstaller + Inno Setup, verified in a VM.", "Не нужны ни Python, ни права администратора. Собран на PyInstaller + Inno Setup, проверен в ВМ."] },
     { n: "18", title: ["Public GitHub repository", "Публичный репозиторий на GitHub"], status: "done", commit: "8404c53", date: "11.12",
       text: ["English front page, installer in Releases, this roadmap online.", "Главная страница на английском, установщик в Releases, этот роадмап онлайн."] },
-    { n: "18b", title: ["Automatic push to GitHub with a safety check", "Автоотправка на GitHub с проверкой"], status: "done", date: "11.12",
+    { n: "18b", title: ["Automatic push to GitHub with a safety check", "Автоотправка на GitHub с проверкой"], status: "done", commit: "4e919fe", date: "11.12",
       text: ["Every push is checked for personal files, passwords and temporary files.", "Каждая отправка проверяется: нет ли личных файлов, паролей и временного."] },
   ]},
   // Исправленные баги. Новый — в конец; n — номер шага или "—".
@@ -284,6 +284,7 @@ const HISTORY = [
   ["923fdfe", "10.12 16:46", "Docs: installer (step 17) verified in a VM, DonationAlerts is next", "Документы: установщик (шаг 17) проверен в ВМ, дальше DonationAlerts"],
   ["cbdadc3", "10.12 17:03", "GUI, step 13d: Presets page no longer breaks in a wide window — the layout sets card height, width is capped", "GUI, шаг 13d: «Пресеты» не ломаются на широком окне — высоту карточек считает раскладка, ширина ограничена"],
   ["8404c53", "11.12 00:05", "Publishing, step 18: GitHub — English README, MIT license, personal config.json removed from git; roadmap: history and bug-fix tabs", "Публикация, шаг 18: GitHub — README на английском, лицензия MIT, личный config.json убран из git; роадмап: вкладки истории и багов"],
+  ["4e919fe", "11.12 00:13", "Publishing, step 18b: /checkpoint pushes to GitHub, with a check for personal and temporary files first", "Публикация, шаг 18b: /checkpoint отправляет на GitHub, перед отправкой проверка на личные и временные файлы"],
 ];
 
 const QUESTIONS = [
