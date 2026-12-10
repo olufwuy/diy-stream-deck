@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
@@ -21,7 +22,18 @@ assert not paths.FROZEN
 assert paths.CONFIG_PATH == APP / "config.json" and paths.SETTINGS_PATH == APP / "settings.json"
 assert paths.LOG_PATH == APP / "streamdeck.log" and paths.BACKUP_DIR == APP / "backups"
 assert paths.FIRMWARE_DIR == ROOT / "firmware" and (paths.FIRMWARE_DIR / "streamdeck.uf2").is_file()
-paths.prepare_data_dir()        # из исходников — ничего не делает
+with tempfile.TemporaryDirectory() as tmp:      # свежий git clone: app/config.json нет в репозитории — копируется комплектный
+    clone = Path(tmp, "config.json")
+    with mock.patch.object(paths, "CONFIG_PATH", clone):
+        paths.prepare_data_dir()
+        assert clone.read_bytes() == paths.DEFAULT_CONFIG.read_bytes()
+        clone.write_text("мой конфиг", encoding="utf-8")
+        paths.prepare_data_dir()
+        assert clone.read_text(encoding="utf-8") == "мой конфиг"
+        clone.unlink()
+        with mock.patch.object(paths, "DEFAULT_CONFIG", Path(tmp, "нет.json")):
+            paths.prepare_data_dir()            # dist/DIYStreamDeck без папки release — не падаем
+        assert not clone.exists()
 
 # --- список модулей самопроверки совпадает с app/*.py ---
 actual = {p.stem for p in APP.glob("*.py")} - {"main", "selfcheck"} - {p.stem for p in APP.glob("test_*.py")}

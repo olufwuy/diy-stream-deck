@@ -1,94 +1,97 @@
 # DIY Stream Deck
 
-Свой стримдек на Raspberry Pi Pico: 8 кнопок, которые нажимают сочетания клавиш, управляют музыкой, микрофоном и запускают макросы. Программа для Windows настраивает кнопки в окне.
+A do-it-yourself 8-button macro pad on a Raspberry Pi Pico, with a Windows app to configure it. Press a button to send a shortcut, control music, mute the microphone, run a macro, switch an OBS scene or launch a program.
 
-## Что нужно
+**[⬇ Download for Windows](https://github.com/olufwuy/diy-stream-deck/releases/latest/download/DIYStreamDeck-Setup.exe)** · **[🗺 Interactive roadmap](https://olufwuy.github.io/diy-stream-deck/roadmap.html)** · [All releases](https://github.com/olufwuy/diy-stream-deck/releases)
 
-- Raspberry Pi Pico (обычная, с разъёмом micro-USB).
-- 8 кнопок без подсветки и провода (перемычки) для макетной платы.
-- Компьютер с Windows 10 или Windows 11.
-- Интернет на время установки (только для способа «из исходников»): скачиваются Python и библиотеки.
-- USB-кабель, которым передаются данные (не «только зарядка»).
+![Buttons page: a 2×4 grid of buttons and the settings of the selected one](docs/images/buttons.png)
 
-## Схема подключения
+## Features
 
-Каждая кнопка одним концом подключается к своему пину GP, другим — к любому пину GND (земля). Резисторы не нужны: вход платы включается внутренней подтяжкой, программа сама убирает «дребезг» кнопок.
+- **Keyboard:** single keys, combinations (Alt+Tab, Win+D…), media keys, typing any text.
+- **Media and sound:** control a specific player (Spotify, a browser…), mute the microphone, change the volume of one app.
+- **OBS Studio:** start or stop the stream and recording, switch scenes, mute sources.
+- **Macros:** chains of keys, text and pauses.
+- **System:** launch programs, open links and folders, send HTTP requests.
+- **Presets:** several button layouts, switched from the app, the tray, a hotkey or a button on the device.
+- **Works without the app:** keys can be stored in the board itself, which then acts as a plain USB keyboard.
+- English and Russian interface.
 
-| Кнопка | Пин Pico | Куда ещё |
-|:------:|:--------:|:--------:|
-| 1 | GP2 | GND |
-| 2 | GP3 | GND |
-| 3 | GP4 | GND |
-| 4 | GP5 | GND |
-| 5 | GP6 | GND |
-| 6 | GP7 | GND |
-| 7 | GP8 | GND |
-| 8 | GP9 | GND |
+![Presets page: cards with button layouts](docs/images/presets.png)
 
-Раскладка 2×4: кнопки 1–4 — верхний ряд, 5–8 — нижний.
+## Roadmap
 
-## Установка программы
+[![Roadmap: progress by section, stages done and planned](docs/images/roadmap.png)](https://olufwuy.github.io/diy-stream-deck/roadmap.html)
 
-### Установщик (рекомендуется)
+The **[interactive roadmap](https://olufwuy.github.io/diy-stream-deck/roadmap.html)** shows what is done, what comes next, the bug fixes and the full history. Next up: DonationAlerts; a 3D-printed case and the final soldered build come later.
 
-1. Скачайте `DIYStreamDeck-Setup.exe` и запустите его. Права администратора не нужны, интернет тоже.
-2. Windows SmartScreen может написать «Windows защитила ваш компьютер»: установщик не подписан цифровой подписью. Нажмите **«Подробнее»**, затем **«Выполнить в любом случае»**.
-3. Выберите язык и задачи: ярлык на рабочем столе (включён) и запуск вместе с Windows (выключен). Программа ставится в `%LOCALAPPDATA%\Programs\DIYStreamDeck`, ярлык есть и в меню «Пуск».
-4. Новая версия ставится поверх прежней: кнопки и настройки сохраняются. Если программа запущена, выйдите из неё через меню значка в трее (крестик окна лишь прячет её в трей).
+## Build the device
 
-Кнопки, настройки и журнал лежат в `%LOCALAPPDATA%\DIYStreamDeck` (`config.json`, `settings.json`, `streamdeck.log`, папка `backups`). Удалить программу можно в «Параметры → Приложения». Установщик спросит, стирать ли ваши кнопки и настройки; по умолчанию они остаются.
+You need:
 
-### Из исходников (setup.bat)
+- a Raspberry Pi Pico (the regular one, with micro-USB);
+- 8 push buttons, a breadboard and jumper wires;
+- a USB cable that carries data, not a charge-only one;
+- a PC with Windows 10 or 11.
 
-1. Откройте папку `DIYStreamDeck`.
-2. Дважды щёлкните `setup.bat`.
-3. Скрипт спросит «да / нет» на несколько вопросов. Что он делает:
-   - **Python.** Если Python не найден, предложит установить Python 3.13 через winget. Отвечайте `Y`.
-   - **Libraries.** Создаст папку `.venv` и установит нужные библиотеки. Сам ничего не спрашивает.
-   - **Firmware tools** (по желанию). Это около 300 МБ, установка занимает 5–15 минут. Нужны, чтобы прошивать плату прямо из программы. Можно отказаться: тогда используется готовый файл прошивки (см. ниже).
-   - **Board (COM port).** Скрипт поищет подключённую плату и скажет, нашёл ли он её.
-   - **Shortcut.** Предложит создать ярлык на рабочем столе.
-4. Если скрипт написал «Python is installed but not found», закройте окно и запустите `setup.bat` ещё раз. Так Windows подхватывает новый Python.
-5. В конце скрипт покажет итог: что готово, а что нет. Повторный запуск безопасен.
+Connect one leg of each button to its GP pin and the other leg to any GND pin. No resistors are needed.
 
-## Прошивка платы в первый раз
+| Button | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|:--|:-:|:-:|:-:|:-:|:-:|:-:|:-:|:-:|
+| **Pico pin** | GP2 | GP3 | GP4 | GP5 | GP6 | GP7 | GP8 | GP9 |
 
-1. Подключите плату к компьютеру USB-кабелем.
-2. Запустите программу (ярлык на рабочем столе).
-3. Откройте раздел **«Настройки»** и нажмите **«Прошить контроллер»**. Подтвердите кнопкой «Прошить».
+The layout is 2×4: buttons 1–4 are the top row, 5–8 the bottom row.
 
-Если инструменты прошивки не ставили, программа прошьёт плату готовым файлом `firmware/streamdeck.uf2`. Для этого плату надо перевести в режим загрузки:
+## Install the app
 
-1. Зажмите кнопку **BOOTSEL** на плате.
-2. Подключите плату к USB, держа кнопку.
-3. Отпустите кнопку. Появится диск **RPI-RP2**.
-4. Программа сама скопирует файл на этот диск. Плата перезагрузится и станет работать.
+1. Download [`DIYStreamDeck-Setup.exe`](https://github.com/olufwuy/diy-stream-deck/releases/latest/download/DIYStreamDeck-Setup.exe) and run it. It needs no administrator rights.
+2. Windows SmartScreen may say "Windows protected your PC", because the installer is not digitally signed. Click **More info**, then **Run anyway**.
+3. To update, install the new version over the old one. Your buttons and settings are kept.
 
-Ручной способ: откройте диск **RPI-RP2** и перетащите туда файл `streamdeck.uf2`. Плата сама перезагрузится.
+Buttons, settings and the log are stored in `%LOCALAPPDATA%\DIYStreamDeck`.
 
-## Кнопки по умолчанию
+## Flash the board
 
-| Кнопка | Что делает | Подпись |
-|:------:|------------|---------|
-| 1 | Назад (предыдущий трек) | Назад |
-| 2 | Пауза / воспроизведение | Пауза |
-| 3 | Дальше (следующий трек) | Дальше |
-| 4 | Выключить / включить микрофон | Микрофон |
-| 5 | Переключение окон (Alt+Tab) | Alt+Tab |
-| 6 | Скриншот области (Win+Shift+S) | Скриншот |
-| 7 | Открыть Блокнот (макрос) | Блокнот |
-| 8 | Пусто | — |
+1. Hold the **BOOTSEL** button on the Pico, plug it into USB, then release the button. A drive named **RPI-RP2** appears.
+2. In the app, open **Settings** and click **Flash controller**.
 
-Кнопки 1–3 — системные медиаклавиши Windows. Они работают с любым плеером, который открыт на компьютере.
+You can also do it by hand: copy [`firmware/streamdeck.uf2`](firmware/streamdeck.uf2) to the RPI-RP2 drive. The board restarts by itself.
 
-Кнопки можно поменять в окне программы, в разделе **«Кнопки»**: выберите кнопку и задайте другое действие.
+## Default buttons
 
-## Если что-то не работает
+| 1 | 2 | 3 | 4 |
+|:-:|:-:|:-:|:-:|
+| Previous track | Play / pause | Next track | Mute microphone |
+| **5** | **6** | **7** | **8** |
+| Alt+Tab | Screenshot (Win+Shift+S) | Open Notepad (macro) | Empty |
 
-- **Плата не найдена.**
-  - Проверьте кабель: он должен передавать данные, а не только заряжать.
-  - Попробуйте другой USB-порт компьютера.
-  - Откройте раздел **«Устройство»** и посмотрите статус.
-  - Если не помогает, в **«Настройках»** выберите COM-порт платы вручную (вместо «Авто»).
-- **«Порт занят».** Значит, плату сейчас использует другая программа. Закройте Arduino IDE и монитор последовательного порта, затем попробуйте снова.
-- **Не понятно, что произошло.** Откройте файл `app\streamdeck.log` в папке программы. В нём записано, что программа делала и какие ошибки были. Его можно открыть в Блокноте.
+Change them on the **Buttons** page.
+
+## Troubleshooting
+
+- **Device not found.** Check that the cable carries data, try another USB port, then look at the **Device** page. You can also pick the COM port manually in **Settings**.
+- **The port is busy.** Another program is using the board. Close the Arduino IDE and its serial monitor.
+- **Something else.** Open `streamdeck.log` in `%LOCALAPPDATA%\DIYStreamDeck` (in `app\` when running from source) and [open an issue](https://github.com/olufwuy/diy-stream-deck/issues). Check the log for private paths before you post it.
+
+## Run from source
+
+```powershell
+git clone https://github.com/olufwuy/diy-stream-deck.git
+cd diy-stream-deck
+.\setup.bat
+```
+
+`setup.bat` installs Python if it is missing, creates `.venv`, installs the libraries and offers a desktop shortcut. The firmware build tools (about 300 MB) are optional. The app then starts from the shortcut or with `.venv\Scripts\python app\main.py`.
+
+| Folder | What is inside |
+|:--|:--|
+| [`app/`](app) | Windows app: Python, PySide6; self-checks are `app/test_*.py` |
+| [`firmware/`](firmware) | Pico firmware: Arduino sketch and a prebuilt `.uf2` |
+| [`installer/`](installer), [`tools/`](tools) | Build scripts; `tools\build_installer.bat` makes the installer |
+| [`docs/`](docs) | Roadmap, design and development notes (the notes are in Russian) |
+
+## License
+
+[MIT](LICENSE). Bundled third-party components, such as Qt for Python, keep their own licenses.
+
+This is a hobby project. It is not affiliated with Elgato or its Stream Deck products.

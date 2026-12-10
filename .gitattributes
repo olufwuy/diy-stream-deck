@@ -1,0 +1,4 @@
+# cmd.exe and PowerShell 5.1 need CRLF, also in the ZIP that GitHub builds
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.uf2 binary

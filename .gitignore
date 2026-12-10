@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 .venv/
 app/streamdeck.log*
+app/config.json
 app/settings.json
 app/backups/
 app/*.tmp

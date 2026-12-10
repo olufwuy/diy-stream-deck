@@ -41,7 +41,7 @@ from gui.action_picker import ActionPicker  # noqa: E402
 from gui.action_catalog import categories  # noqa: E402
 from settings import Settings  # noqa: E402
 
-CONFIGS = [APP / "config.json", APP.parent / "release" / "config.json"]
+CONFIGS = [p for p in (APP / "config.json", APP.parent / "release" / "config.json") if p.exists()]    # личного нет в git
 SECTIONS = ("buttons", "presets", "macros", "integrations", "device", "settings")
 
 errors: list[str] = []

@@ -34,12 +34,10 @@ BACKUP_DIR = DATA_DIR / "backups"
 
 
 def prepare_data_dir() -> None:
-    """Первый запуск собранной версии: создать DATA_DIR и положить комплектный config.json.
+    """Первый запуск (сборка или свежий git clone): создать DATA_DIR и положить комплектный config.json.
     Существующий config.json (даже сломанный) не трогаем. OSError — наверх, окном запуска."""
-    if not FROZEN:
-        return
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if not CONFIG_PATH.exists():
+    if not CONFIG_PATH.exists() and (FROZEN or DEFAULT_CONFIG.exists()):    # в dist/DIYStreamDeck папки release нет
         tmp = CONFIG_PATH.with_name(CONFIG_PATH.name + ".tmp")      # атомарно: недокопированный config.json не появится
         shutil.copyfile(DEFAULT_CONFIG, tmp)
         os.replace(tmp, CONFIG_PATH)
