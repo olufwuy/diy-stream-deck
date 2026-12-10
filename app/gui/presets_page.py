@@ -20,6 +20,7 @@ from gui.preset_ops import PresetOps
 from i18n import tr
 
 CARD_MIN_WIDTH = 220
+CARD_MAX_WIDTH = 420
 GRID_GAP = 14
 PANEL_WIDTH = 360
 
@@ -55,7 +56,7 @@ class MiniGrid(QWidget):
     def __init__(self, strips: list[str]):
         super().__init__()
         self._strips = strips
-        policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        policy = QSizePolicy(QSizePolicy.Expanding, QSizePolicy.Minimum)   # Fixed не даст вырасти выше sizeHint
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
 
@@ -68,12 +69,6 @@ class MiniGrid(QWidget):
 
     def sizeHint(self) -> QSize:
         return QSize(200, self.heightForWidth(200))
-
-    def resizeEvent(self, event) -> None:
-        # Раскладка карточки не всегда спрашивает heightForWidth — держим квадратные плитки сами.
-        height = self.heightForWidth(self.width())
-        if self.height() != height:
-            self.setFixedHeight(height)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         p = QPainter(self)
@@ -276,6 +271,7 @@ class PresetsPage(QWidget):
         self._grid.setAlignment(Qt.AlignTop)
         list_panel = QWidget()
         list_panel.setObjectName("PresetsList")
+        list_panel.setMaximumWidth(4 * CARD_MAX_WIDTH + 3 * GRID_GAP + 56)   # на очень широком окне карточки не растут
         lp = QVBoxLayout(list_panel)
         lp.setContentsMargins(28, 24, 28, 24)
         lp.setSpacing(12)
@@ -283,7 +279,7 @@ class PresetsPage(QWidget):
         lp.addWidget(_label(tr("Card order is the order of switching with \"Next preset\". "
                                "Change it in the ⋯ menu on a card."), "Caption", wrap=True))
         lp.addLayout(self._grid)
-        lp.addStretch()
+        lp.addStretch(1)   # с весом: иначе растяжимая «Новый пресет» делит с ним свободную высоту
         self._scroll = QScrollArea()
         self._scroll.setObjectName("PresetsScroll")
         self._scroll.setWidget(list_panel)
