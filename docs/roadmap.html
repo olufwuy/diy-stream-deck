@@ -167,6 +167,9 @@ const PHASES = [
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
       text: ["1.5 mm plate, 14×14 mm cutouts, room for Pico and USB.", "Пластина 1.5 мм, вырезы 14×14 мм, место под Pico и USB."] },
     { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
+    { n: "8", title: ["Support for a simpler board", "Поддержка платы попроще"], status: "todo",
+      text: ["The Pico is more than eight buttons need. Candidates: RP2040-Zero (same chip, smaller) and Pro Micro with ATmega32U4 (simpler chip, needs its own firmware build and flashing). Native USB is required.",
+             "Pico мощнее, чем нужно для восьми кнопок. Кандидаты: RP2040-Zero (тот же чип, меньше размер) и Pro Micro на ATmega32U4 (чип проще, нужны своя сборка прошивки и свой способ загрузки). Обязателен встроенный USB."] },
   ]},
   { id: "core", title: ["App: core", "Программа: ядро"], icon: "code", stages: [
     { n: "1", title: ["Python core + tray", "Ядро на Python + трей"], status: "done", commit: "222d639", date: "30.11",
@@ -286,6 +289,7 @@ const HISTORY = [
   ["8404c53", "11.12 00:05", "Publishing, step 18: GitHub — English README, MIT license, personal config.json removed from git; roadmap: history and bug-fix tabs", "Публикация, шаг 18: GitHub — README на английском, лицензия MIT, личный config.json убран из git; роадмап: вкладки истории и багов"],
   ["4e919fe", "11.12 00:13", "Publishing, step 18b: /checkpoint pushes to GitHub, with a check for personal and temporary files first", "Публикация, шаг 18b: /checkpoint отправляет на GitHub, перед отправкой проверка на личные и временные файлы"],
   ["3b65b5e", "11.12 00:14", "Docs: app installation moved to the top of the README", "Документы: установка программы — в начале README"],
+  ["131dcf4", "11.12 00:18", "Tools: /release command publishes a new installer to GitHub Releases, /checkpoint reminds about it", "Инструменты: команда /release — новый установщик в GitHub Releases, /checkpoint напоминает о выпуске"],
 ];
 
 const QUESTIONS = [

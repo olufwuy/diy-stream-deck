@@ -383,3 +383,6 @@
    `/checkpoint` сам делает `git push`. Перед отправкой git запускает `.githooks/pre-push` → tools/check_push.py: смотрит все неотправленные
    коммиты и останавливает push, если там личное или временное. На новом устройстве включить: `git config core.hooksPath .githooks`.
    Самопроверка — app/test_check_push.py.
+19. **Плата попроще** (идея владельца 11.12.2026, позже). Обязателен встроенный USB (режим KEY). RP2040-Zero — тот же чип, GP2–GP9 выведены,
+   нынешний .uf2 должен подойти (не проверено; обычного светодиода на GP25 нет). Pro Micro (ATmega32U4) — вместо Adafruit TinyUSB нужен HID для AVR,
+   EEPROM без begin/commit, загрузка через avrdude, свой VID/PID в app/device.py и выбор платы в app/firmware.py. Протокол и интерфейс не меняются.

@@ -52,6 +52,15 @@ Connect one leg of each button to its GP pin and the other leg to any GND pin. N
 
 The layout is 2×4: buttons 1–4 are the top row, 5–8 the bottom row.
 
+### Other boards (planned)
+
+Only the Raspberry Pi Pico is supported today. It is more powerful than eight buttons need, so support for a simpler or smaller board is on the [roadmap](https://olufwuy.github.io/diy-stream-deck/roadmap.html). The candidates are:
+
+- **RP2040-Zero:** smaller, with the same chip as the Pico. The current firmware should need few or no changes, but this is not tested yet.
+- **Pro Micro (ATmega32U4):** a simpler chip. It needs its own firmware build and its own flashing method in the app.
+
+The board must have native USB to act as a keyboard, so a classic Arduino Uno or Nano is not a good fit.
+
 ## Flash the board
 
 1. Hold the **BOOTSEL** button on the Pico, plug it into USB, then release the button. A drive named **RPI-RP2** appears.
