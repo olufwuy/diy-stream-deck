@@ -11,9 +11,10 @@ import os
 from pathlib import Path
 from typing import Any
 
+from paths import SETTINGS_PATH
+
 log = logging.getLogger("settings")
 
-SETTINGS_PATH = Path(__file__).with_name("settings.json")
 
 DEFAULTS: dict[str, Any] = {
     "close_to_tray": True,      # крестик окна — в трей, а не выход

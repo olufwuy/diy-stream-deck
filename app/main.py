@@ -10,13 +10,14 @@
   параллельно событие уходит в интерфейс сигналом Qt (CoreBridge).
   MediaController — свой поток с asyncio, AudioController и ObsController — по своему потоку.
 
-Лог пишется в app/streamdeck.log. config.json можно править на ходу —
+Лог пишется в streamdeck.log (app/ или папка данных в %LOCALAPPDATA% в собранной версии). config.json можно править на ходу —
 он перечитывается сам через пару секунд после сохранения.
 """
 
 import copy
 import ctypes
 import logging
+import os
 import sys
 import threading
 import time
@@ -26,9 +27,21 @@ from typing import Optional
 
 import startup_check
 import i18n
+import paths
+from paths import LOG_PATH
 from i18n import tr
 
+if "--self-check" in sys.argv[1:]:    # проверка сборки: ни mutex, ни порта, ни окон; результат — в файл из следующего аргумента
+    import selfcheck
+    sys.exit(selfcheck.run(sys.argv[sys.argv.index("--self-check") + 1:]))
+
 startup_check.ensure_or_exit()      # до PySide6 и модулей, которые его тянут: нет библиотек — понятное окно
+try:
+    paths.prepare_data_dir()        # первый запуск собранной версии: папка данных и комплектный config.json
+except OSError as exc:
+    startup_check.show_error("DIY Stream Deck", tr("The program could not prepare its data folder {path}: {error}",
+                                                   path=paths.DATA_DIR, error=exc))
+    sys.exit(1)
 
 from PySide6.QtCore import QCoreApplication, QProcess, QTimer
 from PySide6.QtWidgets import QApplication
@@ -57,7 +70,6 @@ from settings import Settings
 import presets
 import system
 
-LOG_PATH = Path(__file__).with_name("streamdeck.log")
 CONFIG_CHECK_MS = 2000
 RESTART_FLAG = "--restarted"    # новый процесс после смены языка: ждёт, пока старый выйдет
 RESTART_WAIT_S = 10         # сколько ждать mutex старого процесса
@@ -80,7 +92,7 @@ def report_error(exc_type, exc_value) -> None:
         return
     brief = f"{exc_type.__name__}: {str(exc_value)[:100]}" if str(exc_value) else exc_type.__name__
     try:
-        notify(tr("DIY Stream Deck"), tr("Internal error: {error}. Details are in the log app\\streamdeck.log", error=brief))
+        notify(tr("DIY Stream Deck"), tr("Internal error: {error}. Details are in the log {path}", error=brief, path=paths.LOG_PATH))
     except Exception:
         pass
 
@@ -147,6 +159,7 @@ def _run() -> int:
     QCoreApplication.setApplicationName("Стримдек")
     winframe.set_app_id("DIYStreamDeck.App")
     app = QApplication(sys.argv)
+    paths.clean_frozen_environment()    # после QApplication: Qt уже запомнил пути плагинов
 
     restarted = RESTART_FLAG in sys.argv[1:]
     got_lock = single_instance.acquire()
@@ -369,10 +382,14 @@ def _run() -> int:
 
     def restart_app() -> None:
         """Запустить новую копию программы и выйти обычным путём (порт и ресурсы закроет shutdown)."""
-        args = [str(Path(sys.argv[0]).resolve())] + [a for a in sys.argv[1:] if a != RESTART_FLAG] + [RESTART_FLAG]
+        flags = [a for a in sys.argv[1:] if a != RESTART_FLAG] + [RESTART_FLAG]
+        args = flags if paths.FROZEN else [str(Path(sys.argv[0]).resolve())] + flags   # в сборке argv[0] — сам exe
+        if paths.FROZEN:
+            os.environ["PYINSTALLER_RESET_ENVIRONMENT"] = "1"   # новая копия — самостоятельный процесс, не «дочерний» этого
         if QProcess.startDetached(sys.executable, args):
             quit_app()
         else:
+            os.environ.pop("PYINSTALLER_RESET_ENVIRONMENT", None)
             log.error("Не удалось перезапустить программу: %s %s", sys.executable, args)
             tray.notify(tr("DIY Stream Deck"), tr("Could not restart. Please start the app again manually."))
 

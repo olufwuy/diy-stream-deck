@@ -18,18 +18,16 @@ from typing import Callable, Optional
 
 import i18n
 from i18n import tr
+from paths import FROZEN, LOG_PATH, SETTINGS_PATH
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
-LOG_PATH = APP_DIR / "streamdeck.log"
 TITLE = "DIY Stream Deck"
 MIN_PYTHON = (3, 10)
 
 MB_ICONERROR = 0x10
 MB_SETFOREGROUND = 0x10000
 MB_TOPMOST = 0x40000
-
-SETTINGS_PATH = APP_DIR / "settings.json"
 
 
 def _required() -> tuple:
@@ -69,7 +67,8 @@ def message(problems: list[str], root: Optional[Path] = None, prefix: Optional[s
     prefix = sys.prefix if prefix is None else prefix
     lines = [tr("The program cannot start. Missing:"), ""]
     lines += [f"  • {p}" for p in problems]
-    lines += ["", tr("Run setup.bat in the program folder, it will install everything.")]
+    lines += ["", tr("Reinstall the program.") if FROZEN
+              else tr("Run setup.bat in the program folder, it will install everything.")]
     venv = root / ".venv"
     try:
         foreign = venv.is_dir() and Path(prefix).resolve() != venv.resolve()

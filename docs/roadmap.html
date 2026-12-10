@@ -118,7 +118,7 @@
     <header>
       <div>
         <h1 id="pageTitle"></h1>
-        <div class="sub"><span data-i18n="updated"></span> <span id="updated">09.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
+        <div class="sub"><span data-i18n="updated"></span> <span id="updated">10.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
       </div>
       <div class="seg" id="filter">
         <button data-f="all" class="active" data-i18n="f_all"></button>
@@ -155,7 +155,7 @@ const PHASES = [
       text: ["The device sends keys itself: works without the app, in games and admin windows. Settings live in flash.",
              "Устройство само шлёт клавиши: работает без программы, в играх и окнах администратора. Настройки — во flash."],
       steps: [[["8d firmware: HID, commands, EEPROM (1c10152)", "8d прошивка: HID, команды, EEPROM (1c10152)"], 1], [["8e app sends key bindings (8517471)", "8e программа шлёт назначения (8517471)"], 1], [["8f KEY switch in the UI", "8f переключатель KEY в интерфейсе"], 1]] },
-    { n: "8g", title: ["Mute KEY buttons during the button test", "KEY-кнопки молчат во время теста кнопок"], status: "done", date: "09.12",
+    { n: "8g", title: ["Mute KEY buttons during the button test", "KEY-кнопки молчат во время теста кнопок"], status: "done", commit: "572cf72", date: "09.12",
       text: ["New firmware command: the board still reports presses but sends no keys while the Device page is open. Resumes by itself if the app disconnects.", "Новая команда прошивки: пока открыт раздел «Устройство», плата сообщает о нажатиях, но клавиш не шлёт. Сама возвращает клавиши, если программа отключилась."] },
     { n: "5", title: ["Button backlight", "Подсветка кнопок"], status: "someday",
       text: ["The app drives colors: mic muted, stream live, etc. Design colors are already in config.json.",
@@ -202,7 +202,7 @@ const PHASES = [
     { n: "10", title: ["Launch an app, open a link or folder", "Запуск программы, открытие ссылки или папки"], status: "done", commit: "4f0076f", date: "04.12" },
     { n: "10b", title: ["HTTP request", "HTTP-запрос"], status: "done", commit: "cf4eb78", date: "08.12",
       text: ["Method, URL and body, no headers. No redirects; only scheme and host go to the log.", "Метод, URL и тело, без заголовков. Без редиректов; в лог — только схема и хост."] },
-    { n: "—", title: ["DonationAlerts", "DonationAlerts"], status: "todo" },
+    { n: "—", title: ["DonationAlerts", "DonationAlerts"], status: "next" },
   ]},
   { id: "inst", title: ["Install on another PC", "Установка на другой ПК"], icon: "box", stages: [
     { n: "9a", title: ["setup.bat / setup.ps1", "setup.bat / setup.ps1"], status: "done", commit: "4271404", date: "03.12",
@@ -214,10 +214,10 @@ const PHASES = [
     { n: "9e", title: ["Clean build dist/DIYStreamDeck", "Чистая сборка dist/DIYStreamDeck"], status: "done", commit: "6e0e07b", date: "04.12" },
     { n: "9f", title: ["README “build your own stream deck”", "README «как собрать свой стримдек»"], status: "done", commit: "d154634", date: "04.12" },
     { n: "11", title: ["Clear errors on startup and at runtime", "Понятные ошибки при запуске и работе"], status: "done", commit: "6ad335c", date: "05.12" },
-    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "next",
-      text: ["Install and build are verified, upload is not yet.", "Установка и сборка проверены, загрузка — ещё нет."] },
-    { n: "—", title: ["Single .exe (PyInstaller)", "Один .exe (PyInstaller)"], status: "todo",
-      text: ["Optional. Check compatibility with WinRT and PySide6.", "По желанию. Проверить совместимость с WinRT и PySide6."] },
+    { n: "—", title: ["Upload to the board with own arduino-cli", "Загрузка в плату своим arduino-cli"], status: "done", date: "10.12",
+      text: ["Verified on the real board; the prebuilt .uf2 is rebuilt with KEY pause (8g).", "Проверено на плате; запасной .uf2 пересобран с паузой KEY (8g)."] },
+    { n: "17", title: ["Setup.exe installer", "Установщик Setup.exe"], status: "done", date: "10.12",
+      text: ["No Python or admin rights needed. Built (PyInstaller + Inno Setup), not yet tried on a clean VM.", "Не нужны ни Python, ни права администратора. Собран (PyInstaller + Inno Setup), на чистой ВМ ещё не проверен."] },
   ]},
 ];
 

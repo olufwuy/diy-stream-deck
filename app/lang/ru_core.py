@@ -46,6 +46,10 @@ RU = {
     # firmware
     "Building the firmware… the first time may take a few minutes": "Собираю прошивку… первый раз это может занять несколько минут",
     "Uploading to the controller - do not unplug it…": "Загружаю в контроллер — не отключайте его…",
+    "no flashing tools - install Arduino IDE 2": "нет инструментов прошивки — установите Arduino IDE 2",
+    "Reinstall the program.": "Переустановите программу.",
+    "The program could not prepare its data folder {path}: {error}":
+        "Программа не смогла подготовить папку с данными {path}: {error}",
     "no flashing tools - run setup.bat (or install Arduino IDE 2)":
         "нет инструментов прошивки — запустите setup.bat (или установите Arduino IDE 2)",
     "Copying the firmware to the controller drive - do not unplug it…": "Копирую прошивку на диск контроллера — не отключайте его…",
@@ -98,8 +102,8 @@ RU = {
     "Hello!": "Привет!",
     # main
     "DIY Stream Deck": "Стримдек",
-    "Internal error: {error}. Details are in the log app\\streamdeck.log":
-        "Внутренняя ошибка: {error}. Подробности — в журнале app\\streamdeck.log",
+    "Internal error: {error}. Details are in the log {path}":
+        "Внутренняя ошибка: {error}. Подробности — в журнале {path}",
     "The program could not start.\n\n{error}\n\nDetails are in the log:\n{path}":
         "Программа не смогла запуститься.\n\n{error}\n\nПодробности — в журнале:\n{path}",
     "Stream Deck is already running - see the tray icon.": "Стримдек уже запущен — иконка в трее.",
@@ -113,6 +117,8 @@ RU = {
     "Microphone muted": "Микрофон выключен",
     "Microphone on": "Микрофон включён",
     # media
+    "Media buttons don't work: the winrt library is missing. Reinstall the program":
+        "Медиа-кнопки не работают: нет библиотеки winrt — переустановите программу",
     "Media buttons don't work: the winrt library is missing. Run setup.bat":
         "Медиа-кнопки не работают: нет библиотеки winrt — запустите setup.bat",
     "Media": "Медиа",

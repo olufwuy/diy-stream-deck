@@ -16,10 +16,12 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
                                QVBoxLayout, QWidget)
 
+import paths
 import presets
 import system
 from config import ConfigError, ConfigStore, dump_config, parse_config, read_json
 from i18n import LANGUAGES, get_language, tr
+from paths import BACKUP_DIR
 from settings import Settings
 from gui import APP_VERSION, icons
 from gui.hotkeys import OPEN_TEXT, PRESETS_TEXT, GlobalHotkeys
@@ -29,8 +31,7 @@ from gui.widgets import ComboBox, Switch
 log = logging.getLogger("gui")
 
 CONTENT_MAX_WIDTH = 760
-BACKUP_DIR = Path(__file__).resolve().parent.parent / "backups"
-ICON_PATH = Path(__file__).resolve().parent / "assets" / "streamdeck.ico"
+ICON_PATH = (paths.DATA_DIR if paths.FROZEN else Path(__file__).resolve().parent / "assets") / "streamdeck.ico"
 
 
 def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
@@ -52,7 +53,7 @@ def backup_config(config_path: Path) -> Optional[Path]:
     """Копия текущего config.json (даже сломанного) в app/backups/ перед импортом."""
     if not config_path.exists():
         return None
-    BACKUP_DIR.mkdir(exist_ok=True)
+    BACKUP_DIR.mkdir(parents=True, exist_ok=True)
     stamp = f"{datetime.now():%Y%m%d-%H%M%S}"
     target = BACKUP_DIR / f"config-{stamp}.json"
     n = 2
@@ -155,8 +156,9 @@ class SettingsPage(QWidget):
         self._launch_status.hide()
         launch = self._section(tr("Launch"), [
             SettingRow(tr("Desktop shortcut"),
-                       tr("Starts the app without a terminal window. Double-clicking "
-                          "app/streamdeck.pyw works the same way"), shortcut),
+                       tr("Starts the app without a terminal window.") if paths.FROZEN
+                       else tr("Starts the app without a terminal window. Double-clicking "
+                               "app/streamdeck.pyw works the same way"), shortcut),
         ])
         launch.layout().addWidget(self._launch_status)
 
@@ -394,7 +396,7 @@ class SettingsPage(QWidget):
         box = QMessageBox(QMessageBox.Question, tr("Import"),
                           tr("Replace all buttons and presets with the contents of \"{name}\"?", name=Path(path).name)
                           + "\n\n" + tr("Presets in the file: {count}. The current config.json will be saved "
-                                        "to app/backups/.", count=count),
+                                        "to {folder}.", count=count, folder=BACKUP_DIR),
                           QMessageBox.Yes | QMessageBox.Cancel, self)
         box.button(QMessageBox.Yes).setText(tr("Replace"))
         box.button(QMessageBox.Cancel).setText(tr("Cancel"))
@@ -409,7 +411,7 @@ class SettingsPage(QWidget):
             return
         log.info("Импорт конфига из %s (копия прежнего: %s)", path, backup)
         self._show(self._config_status, tr("Imported from {name}.", name=Path(path).name)
-                   + (" " + tr("The previous config.json is {backup} in app/backups/", backup=backup.name)
+                   + (" " + tr("The previous config.json is {backup} in {folder}", backup=backup.name, folder=BACKUP_DIR)
                       if backup else ""))
 
     @staticmethod

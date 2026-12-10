@@ -17,6 +17,7 @@ from typing import Callable, Optional
 
 import startup_check
 from i18n import tr
+from paths import FROZEN
 
 try:
     from winrt.windows.media.control import (
@@ -32,7 +33,8 @@ log = logging.getLogger("media")
 
 
 def no_winrt_text() -> str:
-    return tr("Media buttons don't work: the winrt library is missing. Run setup.bat")
+    return tr("Media buttons don't work: the winrt library is missing. Reinstall the program") if FROZEN \
+        else tr("Media buttons don't work: the winrt library is missing. Run setup.bat")
 
 
 NOTIFY_INTERVAL = 60.0      # не чаще раза в минуту

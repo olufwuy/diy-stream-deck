@@ -23,10 +23,11 @@ import serial
 
 from device import DeviceReader
 from i18n import tr
+from paths import FIRMWARE_DIR, FROZEN
 
 log = logging.getLogger("firmware")
 
-SKETCH = Path(__file__).resolve().parent.parent / "firmware" / "streamdeck"
+SKETCH = FIRMWARE_DIR / "streamdeck"
 FQBN = "rp2040:rp2040:rpipico:usbstack=tinyusb"      # те же настройки платы, что в Arduino IDE
 BUILD_DIR = Path(tempfile.gettempdir()) / "streamdeck-firmware"   # остаётся — повторная сборка быстрее
 # Свои инструменты прошивки (ставит setup.ps1, тот же путь там), вне папки проекта — тулчейн большой.
@@ -54,7 +55,8 @@ def find_cli() -> list[str]:
     roots = (os.environ.get("LOCALAPPDATA", "") + r"\Programs", os.environ.get("ProgramFiles", ""))
     found = shutil.which("arduino-cli") or next((str(Path(r) / tail) for r in roots if (Path(r) / tail).is_file()), None)
     if not found:
-        raise FlashError(tr("no flashing tools - run setup.bat (or install Arduino IDE 2)"))
+        raise FlashError(tr("no flashing tools - install Arduino IDE 2") if FROZEN
+                         else tr("no flashing tools - run setup.bat (or install Arduino IDE 2)"))
     config = Path.home() / ".arduinoIDE" / "arduino-cli.yaml"
     return [found, "--config-file", str(config)] if config.is_file() else [found]
 

@@ -274,10 +274,11 @@ RU = {
     "This file does not fit: {error}": "Файл не подходит: {error}",
     "Replace all buttons and presets with the contents of \"{name}\"?":
         "Заменить все кнопки и пресеты содержимым «{name}»?",
-    "Presets in the file: {count}. The current config.json will be saved to app/backups/.":
-        "В файле пресетов: {count}. Текущий config.json сохранится в app/backups/.",
+    "Presets in the file: {count}. The current config.json will be saved to {folder}.":
+        "В файле пресетов: {count}. Текущий config.json сохранится в {folder}.",
     "Replace": "Заменить",
     "Could not import: {error}": "Не удалось импортировать: {error}",
     "Imported from {name}.": "Импортировано из {name}.",
-    "The previous config.json is {backup} in app/backups/": "Прежний config.json — {backup} в app/backups/",
+    "The previous config.json is {backup} in {folder}": "Прежний config.json — {backup} в {folder}",
+    "Starts the app without a terminal window.": "Запускает программу без окна терминала.",
 }

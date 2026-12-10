@@ -44,8 +44,8 @@ import audio
 import keys
 import obs
 from i18n import tr
+from paths import CONFIG_PATH
 
-CONFIG_PATH = Path(__file__).with_name("config.json")
 
 BUTTON_COUNT = 8
 MEDIA_COMMANDS = ("play_pause", "play", "pause", "next", "prev")

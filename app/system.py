@@ -13,12 +13,16 @@ from ctypes import wintypes
 from pathlib import Path
 from typing import Optional
 
+import paths
 from i18n import tr
 
 log = logging.getLogger("system")
 
 APP_DIR = Path(__file__).resolve().parent
 MAIN_SCRIPT = APP_DIR / "main.py"
+# Что запускают автозапуск и ярлык: в сборке PyInstaller — сам exe, без скрипта и без консоли.
+ENTRY = Path(sys.executable) if paths.FROZEN else MAIN_SCRIPT
+WORK_DIR = ENTRY.parent
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_NAME = "DIYStreamDeck"
 NO_RELAUNCH_ENV = "STREAMDECK_NO_RELAUNCH"
@@ -35,7 +39,8 @@ def pythonw() -> str:
 
 
 def launch_command(tray: bool = False) -> str:
-    return f'"{pythonw()}" "{MAIN_SCRIPT}"' + (" --tray" if tray else "")
+    start = f'"{sys.executable}"' if paths.FROZEN else f'"{pythonw()}" "{MAIN_SCRIPT}"'
+    return start + (" --tray" if tray else "")
 
 
 # --- запуск без консоли -------------------------------------------------------
@@ -72,7 +77,7 @@ def console_is_ours() -> bool:
 def relaunch_without_console(argv: list[str]) -> bool:
     """Если консоль только наша — перезапуститься через pythonw.exe и вернуть True (текущий процесс
     должен сразу выйти; окно консоли закроется вместе с ним). Иначе — False, работаем как есть."""
-    if os.environ.get(NO_RELAUNCH_ENV) or not console_is_ours():
+    if paths.FROZEN or os.environ.get(NO_RELAUNCH_ENV) or not console_is_ours():
         return False
     target = pythonw()
     if Path(target).name.lower() != "pythonw.exe":
@@ -94,7 +99,7 @@ def autostart_enabled() -> bool:
             value, _ = winreg.QueryValueEx(key, RUN_NAME)
     except OSError:
         return False
-    return str(MAIN_SCRIPT).lower() in str(value).lower()
+    return str(ENTRY).lower() in str(value).lower()
 
 
 def set_autostart(enabled: bool) -> None:
@@ -143,8 +148,9 @@ def shortcut_name() -> str:
 def create_desktop_shortcut(icon: Optional[Path] = None, folder: Optional[Path] = None) -> Path:
     """Ярлык «Стримдек» на рабочем столе (или в folder): pythonw.exe main.py — без окна консоли.
     Значения передаём через переменные окружения, чтобы не возиться с кавычками в путях."""
-    env = dict(os.environ, SD_NAME=shortcut_name(), SD_TARGET=pythonw(), SD_ARGS=f'"{MAIN_SCRIPT}"',
-               SD_DIR=str(APP_DIR), SD_ICON=str(icon) if icon else "", SD_FOLDER=str(folder) if folder else "")
+    env = dict(os.environ, SD_NAME=shortcut_name(), SD_TARGET=str(ENTRY) if paths.FROZEN else pythonw(),
+               SD_ARGS="" if paths.FROZEN else f'"{MAIN_SCRIPT}"', SD_DIR=str(WORK_DIR),
+               SD_ICON=str(icon) if icon else "", SD_FOLDER=str(folder) if folder else "")
     result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", _SHORTCUT_PS],
                             env=env, capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW)
     output = result.stdout.decode("utf-8", errors="replace").strip()
