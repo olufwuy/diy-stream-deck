@@ -39,7 +39,7 @@ The **[interactive roadmap](https://olufwuy.github.io/diy-stream-deck/roadmap.ht
 
 You need:
 
-- a Raspberry Pi Pico (the regular one, with micro-USB);
+- a Raspberry Pi Pico (the regular one, with USB-C);
 - 8 push buttons, a breadboard and jumper wires;
 - a USB cable that carries data, not a charge-only one;
 - a PC with Windows 10 or 11.
