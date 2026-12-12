@@ -1,0 +1,136 @@
+units("mm")
+
+# ---- размеры (мм); источник: models/fit-test/spec.md и models/parts.md ----
+step_pitch = 18.0      # spec.md: шаг вырезов на образце (центры 19 + 18i)
+plate_thin = 1.2       # parts.md: Choc v1
+plate_thick = 1.5      # parts.md: MX
+txt_depth = 0.6        # spec.md: выступ текста, 3 слоя по 0.2
+txt_h = 4.0            # spec.md: высота букв
+joint_txt_h = 3.0      # spec.md: подписи у joint
+pico_l = 51.0          # parts.md: плата Pico
+pico_w = 21.0          # parts.md
+pico_wall = 2.0        # spec.md: стенка рамки
+pico_h = 4.0           # spec.md: высота рамки
+stop_h = 2.0           # spec.md / parts.md: высота под платой (упор)
+stop_len = 1.5         # spec.md: ширина упора по X
+usb_w = 12.0           # spec.md: вырез под штекер USB-C
+usb_z = 1.0            # spec.md: низ выреза USB от z
+tab_x = 8.0            # spec.md: язычок-подпись
+tab_y = 12.0           # spec.md
+pico_txt_h = 3.0       # отклонение от spec.md (4.0): "0.2" при 4 мм шире язычка 8 мм
+joint_x = 46.0         # spec.md: след joint_top / joint_bottom (столбцы 9 + 14i)
+joint_y = 33.0         # spec.md
+top_t = 3.0            # spec.md: толщина joint_top
+base_t = 2.0           # spec.md: основание joint_bottom
+boss_d = 9.0           # spec.md: бобышка
+boss_h = 5.0           # spec.md
+col_d = 8.0            # spec.md: колонна под шип
+pin_d = 4.0            # spec.md: шип
+pin_top = 7.5          # spec.md
+pin_ch = 0.5           # spec.md: фаска шипа / отверстий под вкручивание
+slot_ch = 0.4          # spec.md: фаска паза снизу
+csk_d = 9.4            # parts.md: зенковка под M4 потай
+ov = 0.02              # перекрытие соединяемых тел
+SEG = 64               # сегменты цилиндров под печать
+
+# подпись: центр (x, y), на поверхности ztop, низ уходит в деталь на ov
+def lbl(s, x, y, ztop, h=txt_h) = text3d(s, height=h, depth=txt_depth + ov, at=(x, y, 0), z0=ztop - ov)
+# фаска-конус сверху отверстия радиуса r на плоскости ztop, размер c (45 град)
+def chamf_up(r, ztop, c) = cone(r - 0.1, r + c + 0.5, c + 0.6, segs=SEG, z0=ztop - c - 0.1)
+# фаска снизу
+def chamf_dn(r, zbot, c) = cone(r + c + 0.5, r - 0.1, c + 0.6, segs=SEG, z0=zbot - 0.5)
+
+# ---------- 1. switch_plate ----------
+def hole(i, row) = box(13.8 + 0.1 * i, 13.8 + 0.1 * i, 4, at=(19 + step_pitch * i, 11 + 18 * row, 0), z0=-1)
+def build_plate() = box(102, 20 + ov, plate_thin, at=(51, 10 + ov / 2, 0), z0=0)
+  | add(box(102, 24, plate_thick, at=(51, 32, 0), z0=0))
+  | cut(hole(0, 0))
+  | cut(hole(1, 0))
+  | cut(hole(2, 0))
+  | cut(hole(3, 0))
+  | cut(hole(4, 0))
+  | cut(hole(0, 1))
+  | cut(hole(1, 1))
+  | cut(hole(2, 1))
+  | cut(hole(3, 1))
+  | cut(hole(4, 1))
+  | add(lbl("13.8", 19, 40.5, plate_thick))
+  | add(lbl("13.9", 37, 40.5, plate_thick))
+  | add(lbl("14.0", 55, 40.5, plate_thick))
+  | add(lbl("14.1", 73, 40.5, plate_thick))
+  | add(lbl("14.2", 91, 40.5, plate_thick))
+  | add(lbl("1.2", 5, 11, plate_thin))
+  | add(lbl("1.5", 5, 29, plate_thick))
+
+# ---------- 2. pico_gXX (центр кармана в (0,0), потом сдвиг) ----------
+def build_pico(g) = box(pico_l + 2 * g + 2 * pico_wall, pico_w + 2 * g + 2 * pico_wall, pico_h, z0=0)
+  | cut(box(pico_l + 2 * g, pico_w + 2 * g, pico_h + 2, z0=-1))
+  | add(box(stop_len + ov, pico_w + 2 * g + 2 * ov, stop_h, at=(-(pico_l + 2 * g) / 2 + (stop_len - ov) / 2, 0, 0), z0=0))
+  | add(box(stop_len + ov, pico_w + 2 * g + 2 * ov, stop_h, at=((pico_l + 2 * g) / 2 - (stop_len - ov) / 2, 0, 0), z0=0))
+  | cut(box(pico_wall + stop_len + 2, usb_w, pico_h, at=(-(pico_l + 2 * g) / 2 - pico_wall - 1 + (pico_wall + stop_len + 2) / 2, 0, 0), z0=usb_z))
+  | add(box(tab_x + ov, tab_y, stop_h, at=((pico_l + 2 * g) / 2 + pico_wall + (tab_x - ov) / 2, 0, 0), z0=0))
+
+# ---------- 3. joint_top ----------
+def build_top() = box(joint_x, joint_y, top_t, at=(joint_x / 2, joint_y / 2, 0), z0=0)
+  | cut(cyl(2.1 + 0.1 * 0, top_t + 2, segs=SEG, at=(9 + 14 * 0, 7, 0), z0=-1))
+  | cut(cyl(2.1 + 0.1 * 1, top_t + 2, segs=SEG, at=(9 + 14 * 1, 7, 0), z0=-1))
+  | cut(cyl(2.1 + 0.1 * 2, top_t + 2, segs=SEG, at=(9 + 14 * 2, 7, 0), z0=-1))
+  | cut(chamf_dn(2.1 + 0.1 * 0, 0, slot_ch) | move(9 + 14 * 0, 7, 0))
+  | cut(chamf_dn(2.1 + 0.1 * 1, 0, slot_ch) | move(9 + 14 * 1, 7, 0))
+  | cut(chamf_dn(2.1 + 0.1 * 2, 0, slot_ch) | move(9 + 14 * 2, 7, 0))
+  | cut(cyl(2.15 + 0.1 * 0, top_t + 2, segs=SEG, at=(9 + 14 * 0, 21, 0), z0=-1))
+  | cut(cyl(2.15 + 0.1 * 1, top_t + 2, segs=SEG, at=(9 + 14 * 1, 21, 0), z0=-1))
+  | cut(cyl(2.15 + 0.1 * 2, top_t + 2, segs=SEG, at=(9 + 14 * 2, 21, 0), z0=-1))
+  | cut(chamf_up(2.15 + 0.1 * 0, top_t, (csk_d - 2 * (2.15 + 0.1 * 0)) / 2) | move(9 + 14 * 0, 21, 0))
+  | cut(chamf_up(2.15 + 0.1 * 1, top_t, (csk_d - 2 * (2.15 + 0.1 * 1)) / 2) | move(9 + 14 * 1, 21, 0))
+  | cut(chamf_up(2.15 + 0.1 * 2, top_t, (csk_d - 2 * (2.15 + 0.1 * 2)) / 2) | move(9 + 14 * 2, 21, 0))
+  | add(lbl(".1", 9, 13.5, top_t, joint_txt_h))
+  | add(lbl(".2", 23, 13.5, top_t, joint_txt_h))
+  | add(lbl(".3", 37, 13.5, top_t, joint_txt_h))
+  | add(lbl("4.3", 9, 29.5, top_t, joint_txt_h))
+  | add(lbl("4.5", 23, 29.5, top_t, joint_txt_h))
+  | add(lbl("4.7", 37, 29.5, top_t, joint_txt_h))
+
+# ---------- 4. joint_bottom ----------
+_pin_prof = [(0, boss_h - ov), (pin_d / 2, boss_h - ov), (pin_d / 2, pin_top - pin_ch), (pin_d / 2 - pin_ch, pin_top), (0, pin_top)]
+def build_bottom() = box(joint_x, joint_y, base_t, at=(joint_x / 2, joint_y / 2, 0), z0=0)
+  | add(cyl(boss_d / 2, boss_h - base_t / 2, segs=SEG, at=(9 + 14 * 0, 21, 0), z0=base_t / 2))
+  | add(cyl(boss_d / 2, boss_h - base_t / 2, segs=SEG, at=(9 + 14 * 1, 21, 0), z0=base_t / 2))
+  | add(cyl(boss_d / 2, boss_h - base_t / 2, segs=SEG, at=(9 + 14 * 2, 21, 0), z0=base_t / 2))
+  | add(cyl(col_d / 2, boss_h - base_t / 2, segs=SEG, at=(23, 7, 0), z0=base_t / 2))
+  | add(revolve(_pin_prof, segs=SEG) | move(23, 7, 0))
+  | cut(cyl(1.7 + 0.1 * 0, boss_h + 2, segs=SEG, at=(9 + 14 * 0, 21, 0), z0=-1))
+  | cut(cyl(1.7 + 0.1 * 1, boss_h + 2, segs=SEG, at=(9 + 14 * 1, 21, 0), z0=-1))
+  | cut(cyl(1.7 + 0.1 * 2, boss_h + 2, segs=SEG, at=(9 + 14 * 2, 21, 0), z0=-1))
+  | cut(chamf_up(1.7 + 0.1 * 0, boss_h, pin_ch) | move(9 + 14 * 0, 21, 0))
+  | cut(chamf_up(1.7 + 0.1 * 1, boss_h, pin_ch) | move(9 + 14 * 1, 21, 0))
+  | cut(chamf_up(1.7 + 0.1 * 2, boss_h, pin_ch) | move(9 + 14 * 2, 21, 0))
+  | add(lbl("3.4", 9, 29.5, base_t, joint_txt_h))
+  | add(lbl("3.6", 23, 29.5, base_t, joint_txt_h))
+  | add(lbl("3.8", 37, 29.5, base_t, joint_txt_h))
+
+# ---------- сцена: детали разнесены по XY ----------
+switch_plate = build_plate()
+pico_g02 = build_pico(0.2) | add(lbl("0.2", (pico_l + 0.2 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(31.7, 70, 0)
+pico_g03 = build_pico(0.3) | add(lbl("0.3", (pico_l + 0.3 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(101.8, 70, 0)
+pico_g04 = build_pico(0.4) | add(lbl("0.4", (pico_l + 0.4 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(171.9, 70, 0)
+joint_top = build_top() | move(0, 100, 0)
+joint_bottom = build_bottom() | move(60, 100, 0)
+
+# ---------- проверки из spec.md (вспомогательные тела с _ не выгружаются) ----------
+section(switch_plate, 1.0)
+section(pico_g02, 2.5)
+section(pico_g03, 2.5)
+section(pico_g04, 2.5)
+section(pico_g02, 0.5)
+section(joint_top, 0.43)
+section(joint_bottom, 3.5)
+section(joint_bottom, 6.0)
+_top5 = build_top() | move(0, 0, 5)
+_pin = cyl(pin_d / 2, pin_top - boss_h, segs=SEG, at=(23, 7, 0), z0=boss_h)
+clearance(_pin, _top5)
+_board = box(pico_l, pico_w, 1.0, z0=2.0)
+_pico_chk = build_pico(0.2)
+section(_pico_chk, 2.5)
+section(_pico_chk, 0.5)
+clearance(_board, _pico_chk)
