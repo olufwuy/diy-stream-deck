@@ -8,6 +8,10 @@ Raspberry Pi Pico, 8 кнопок без подсветки: GP2–GP9 → кн�
 
 Раскладка 2×4: кнопки 1–4 сверху (GP2–GP5), 5–8 снизу (GP6–GP9).
 
+## 3D (корпус)
+
+Модели — через sculta: MCP-сервер `sculta` в .mcp.json, инструкция — скилл .claude/skills/sculta. Версия закреплена (0.4.6), CLI — `npx -y sculta-3d@0.4.6`. Единицы — `units("mm")`, результат проверять `--strict` (WT=ok NM=0). Для печати — .3mf/.stl, превью — .png.
+
 ## Прошивка (firmware/)
 
 Arduino IDE + ядро arduino-pico, USB Stack: Adafruit TinyUSB (HID + CDC).
