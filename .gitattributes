@@ -2,3 +2,8 @@
 *.bat text eol=crlf
 *.ps1 text eol=crlf
 *.uf2 binary
+
+# 3D-модели: двоичные выгрузки, построчное сравнение бессмысленно
+*.3mf binary
+*.stl binary
+*.glb binary

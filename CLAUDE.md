@@ -10,7 +10,7 @@ Raspberry Pi Pico, 8 кнопок без подсветки: GP2–GP9 → кн�
 
 ## 3D (корпус)
 
-Модели — через sculta: MCP-сервер `sculta` в .mcp.json, инструкция — скилл .claude/skills/sculta. Версия закреплена (0.4.6), CLI — `npx -y sculta-3d@0.4.6`. Единицы — `units("mm")`, результат проверять `--strict` (WT=ok NM=0). Для печати — .3mf/.stl, превью — .png.
+Модели — в models/ (размеры деталей — models/parts.md), через sculta: MCP-сервер `sculta` в .mcp.json, инструкция — скилл .claude/skills/sculta. Версия закреплена (0.4.6), CLI — `npx -y sculta-3d@0.4.6`. Единицы — `units("mm")`, результат проверять `--strict` (WT=ok NM=0). Для печати — .3mf/.stl, превью — .png.
 
 ## Прошивка (firmware/)
 
@@ -60,6 +60,9 @@ py app/test_obs.py                      # самопроверки на assert, 
 | `test-runner` | haiku | прогнать проверки, получить краткий итог |
 | `reviewer` | sonnet | ревью этапа перед коммитом |
 | `docs-writer` | haiku | записать этап в docs/HANDOFF.md, инструкции «как проверить руками» |
+| `model-designer` | opus | новая 3D-деталь или крупная переделка: размеры, допуски, печать → models/<name>/spec.md |
+| `model-builder` | sonnet | модель models/<name>/<name>.sculta по готовому spec.md, сборка и выгрузка |
+| `model-checker` | haiku | проверить модели: strict, габариты, lint, свежесть выгрузок |
 
 Цикл каждого этапа:
 1. `explorer` — разведка (если нужно понять текущий код).
