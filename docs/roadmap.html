@@ -204,7 +204,7 @@ const PHASES = [
       text: ["While recording, a low-level keyboard hook swallows keys so Windows does not act on them. Ctrl+Alt+Del and Win+L stay impossible.", "Пока идёт запись, низкоуровневый перехват клавиатуры забирает нажатия, и Windows их не выполняет. Ctrl+Alt+Del и Win+L — по-прежнему нельзя."] },
     { n: "22", title: ["Button pins from the app", "Пины кнопок из программы"], status: "done", commit: "d36c9c2", date: "13.12",
       text: ["Firmware command G stores the GP pin of each button in EEPROM; a collapsible Button pins card on the Device page. Flash moved from Settings to the Device page.", "Команда G в прошивке хранит GP-пин каждой кнопки в EEPROM; сворачиваемая карточка «Пины кнопок» в «Устройстве». «Прошить» перенесена из «Настроек» в «Устройство»."] },
-    { n: "22b", title: ["Preset switching toggles work", "Рабочие тумблеры способов переключения пресетов"], status: "done", date: "14.12",
+    { n: "22b", title: ["Preset switching toggles work", "Рабочие тумблеры способов переключения пресетов"], status: "done", commit: "a679bc8", date: "14.12",
       text: ["The hotkey toggle is shared with Settings; the device-button toggle can turn off preset switching from the board; the app/tray one is always on.", "Тумблер горячих клавиш общий с «Настройками»; «Кнопкой на устройстве» отключает переключение пресетов с платы; «Из программы и трея» всегда включён."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
@@ -306,6 +306,7 @@ const HISTORY = [
   ["cdf347e", "13.12 23:34", "3D, step 2: fits from test prints, 53 mm Pico stands, three case variants", "3D, шаг 2: посадки по пробной печати, стенды под Pico 53 мм, три варианта корпуса"],
   ["d36c9c2", "13.12 23:58", "GUI, step 22: button pins from the app, Flash moved to Device", "GUI, шаг 22: пины кнопок из программы, «Прошить» перенесена в «Устройство»"],
   ["94a104d", "14.12 00:04", "GUI, step 22a: window no longer jumps when a scrollbar appears", "GUI, шаг 22a: окно не «прыгает» при появлении полосы прокрутки"],
+  ["a679bc8", "14.12 00:22", "GUI, step 22b: preset switching toggles work", "GUI, шаг 22b: тумблеры способов переключения на «Пресетах» работают"],
 ];
 
 const QUESTIONS = [
