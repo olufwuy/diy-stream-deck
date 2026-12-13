@@ -93,8 +93,17 @@ RU = {
     "no buttons in KEY mode": "нет кнопок в режиме KEY",
     "Free pins (encoders)": "Свободные пины (энкодеры)",
     "Firmware": "Прошивка",
-    "The firmware does not report its version yet. To upload it from the app, use Settings → Flash.":
-        "Версию прошивка пока не сообщает. Загрузить её из программы — «Настройки» → «Прошить».",
+    "Button pins": "Пины кнопок",
+    "Show": "Показать",
+    "Hide": "Скрыть",
+    "Button {number}": "Кнопка {number}",
+    "Reset to default": "По умолчанию (GP2–GP9)",
+    "The same pin is chosen for several buttons: {pins}": "Один пин выбран для нескольких кнопок: {pins}",
+    "Pins are applied right after saving. Needs firmware that supports pins: "
+    "if yours is older, flash it below. Tip: the easiest way to find a pin "
+    "is the button test on the left.":
+        "Пины применяются сразу после сохранения. Нужна прошивка с поддержкой пинов: если у вас старая, "
+        "прошейте её ниже. Подсказка: проще всего найти пин в «Тесте кнопок» слева.",
     "connected · {port}": "подключено · {port}",
     "connection lost": "связь потеряна",
     "button {number}  pressed": "кнопка {number}  нажата",

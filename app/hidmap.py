@@ -14,6 +14,10 @@ log = logging.getLogger("hidmap")
 
 BUTTON_COUNT = 8
 
+# GP кнопок 1..8; на плате разрешены GP0-22 и GP26-28 (23, 24, 25 заняты SMPS, VBUS, светодиодом)
+DEFAULT_PINS = [2, 3, 4, 5, 6, 7, 8, 9]
+ALLOWED_PINS = frozenset(range(0, 23)) | {26, 27, 28}
+
 # VK -> бит модификатора HID (только левые)
 _MODS = {0xA2: 0x01, 0xA0: 0x02, 0xA4: 0x04, 0x5B: 0x08}
 # VK медиаклавиши -> usage Consumer Control
@@ -83,6 +87,16 @@ def button_command(raw, number: int, warn: bool = False) -> str:
         if warn:
             log.warning("Кнопка %d: режим key не подходит (%s), оставляю event", number, exc)
         return f"E{number}"
+
+
+def valid_pins(pins) -> bool:
+    return (isinstance(pins, (list, tuple)) and len(pins) == BUTTON_COUNT
+            and all(type(p) is int and p in ALLOWED_PINS for p in pins) and len(set(pins)) == BUTTON_COUNT)
+
+
+def pins_command(pins) -> str:
+    """`G <8 пинов>`; при невалидных pins — команда для пинов по умолчанию."""
+    return "G " + " ".join(map(str, pins if valid_pins(pins) else DEFAULT_PINS))
 
 
 def preset_commands(data: dict) -> list[str]:

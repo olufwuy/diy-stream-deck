@@ -27,13 +27,14 @@ DEFAULTS: dict[str, Any] = {
     "obs_port": 4455,
     "language": "en",           # язык интерфейса: en | ru
     "obs_password": "",         # хранится открытым текстом — файл локальный
+    "pins": [2, 3, 4, 5, 6, 7, 8, 9],   # GP кнопок 1..8 (если кнопки припаяны не по порядку)
 }
 
 
 class Settings:
     def __init__(self, path: Path = SETTINGS_PATH):
         self.path = path
-        self._data = dict(DEFAULTS)
+        self._data = {k: list(v) if isinstance(v, list) else v for k, v in DEFAULTS.items()}
         try:
             loaded = json.loads(path.read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):

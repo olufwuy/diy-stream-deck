@@ -12,21 +12,20 @@ from datetime import datetime
 from typing import Callable, Optional
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import (QCheckBox, QFrame, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen, QPixmap, QTransform
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QScrollArea,
+                               QMessageBox, QSizePolicy, QVBoxLayout, QWidget)
 from serial.tools import list_ports
 
 import hidmap
 import presets as preset_logic
 from config import BUTTON_COUNT
 from gui import theme
+from gui.settings_page import SettingRow
 from gui.widgets import ComboBox
 from i18n import tr
 
 LOG_LINES = 300
-USED_PINS = "GP2–GP9"
-FREE_PINS = "GP0–GP1, GP10–GP22, GP26–GP28"
 
 # (VID, PID) → как называть плату (см. PICO_USB_IDS в device.py)
 BOARD_NAMES = {
@@ -41,6 +40,18 @@ def _label(text: str = "", name: str = "", wrap: bool = False) -> QLabel:
         label.setObjectName(name)
     label.setWordWrap(wrap)
     return label
+
+
+def _pin_ranges(pins) -> str:
+    """[0, 1, 10, 11, 12] -> "GP0–GP1, GP10–GP12"."""
+    parts, pins = [], sorted(pins)
+    while pins:
+        end = 1
+        while end < len(pins) and pins[end] == pins[end - 1] + 1:
+            end += 1
+        parts.append(f"GP{pins[0]}" if end == 1 else f"GP{pins[0]}–GP{pins[end - 1]}")
+        pins = pins[end:]
+    return ", ".join(parts)
 
 
 def port_info(port: str) -> tuple[str, str]:
@@ -68,6 +79,48 @@ class Card(QFrame):
         self.body.setContentsMargins(18, 18, 18, 18)
         self.body.setSpacing(12)
         self.body.addLayout(head)
+
+
+class FoldCard(Card):
+    """Сворачиваемая карточка: клик по всей строке заголовка открывает/закрывает content.
+    Справа — «Показать/Скрыть» и та же галочка, что у выпадающих списков."""
+
+    def __init__(self, title: str):
+        self._hint = _label(name="CardAside")
+        self._chevron = QLabel()
+        aside = QWidget()
+        row = QHBoxLayout(aside)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(6)
+        row.addWidget(self._hint)
+        row.addWidget(self._chevron)
+        super().__init__(title, aside)
+        self.content = QWidget()
+        self.content_layout = QVBoxLayout(self.content)
+        self.content_layout.setContentsMargins(0, 0, 0, 0)
+        self.content_layout.setSpacing(12)
+        self.body.addWidget(self.content)
+        self.setMouseTracking(True)    # курсор-рука над заголовком
+        self.set_open(False)     # пины задают один раз — по умолчанию свёрнуто
+
+    def set_open(self, on: bool) -> None:
+        self.content.setVisible(on)
+        self._hint.setText(tr("Hide") if on else tr("Show"))
+        pixmap = QPixmap(theme.CHEVRON)
+        self._chevron.setPixmap(pixmap.transformed(QTransform().rotate(180)) if on else pixmap)
+
+    def _in_head(self, event) -> bool:
+        return event.position().y() < self.content.y() - self.body.spacing() / 2 if self.content.isVisible() \
+            else True
+
+    def mouseMoveEvent(self, event) -> None:
+        self.setCursor(Qt.PointingHandCursor if self._in_head(event) else Qt.ArrowCursor)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.LeftButton and self._in_head(event):
+            self.set_open(self.content.isHidden())
+        super().mouseReleaseEvent(event)
 
 
 class InfoRows(QWidget):
@@ -187,9 +240,16 @@ class DevicePage(QWidget):
     suppress_changed = Signal(bool)    # True — не выполнять действия (идёт тест)
 
     port_chosen = Signal(str)          # "" — авто, иначе COM-порт
+    pins_changed = Signal(list)        # сохранены новые пины кнопок 1–8
+    flash_progress = Signal(str)       # приходят из потока прошивки
+    flash_finished = Signal(bool, str)
 
-    def __init__(self, get_busy_port: Callable[[], Optional[str]] = lambda: None, chosen_port: str = ""):
+    def __init__(self, get_busy_port: Callable[[], Optional[str]] = lambda: None, chosen_port: str = "",
+                 pins: Optional[list] = None, flash: Optional[Callable[[Callable, Callable], None]] = None):
+        """flash(progress, done) — собрать и загрузить прошивку в фоне (firmware.start)."""
         super().__init__()
+        self._flash = flash
+        self._pins = list(pins) if hidmap.valid_pins(pins) else list(hidmap.DEFAULT_PINS)
         self._get_busy_port = get_busy_port
         self._chosen_port = chosen_port
         self._port: Optional[str] = None
@@ -278,13 +338,65 @@ class DevicePage(QWidget):
         mem_info = InfoRows()
         self._mode_value = mem_info.add("mode", tr("Work without the app"))
         self.set_config({})
-        mem_info.add("used", tr("Buttons"), USED_PINS, mono=True)
-        mem_info.add("free", tr("Free pins (encoders)"), FREE_PINS, mono=True)
+        self._used = mem_info.add("used", tr("Buttons"), mono=True)
+        self._free = mem_info.add("free", tr("Free pins (encoders)"), mono=True)
         memory.body.addWidget(mem_info)
+        self._show_pins_info()
+
+        # --- пины кнопок: 2×4, как кнопки ---
+        pins_card = FoldCard(tr("Button pins"))
+        pins_box_layout = pins_card.content_layout
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(16)
+        self._pin_combos: list[ComboBox] = []
+        for i in range(BUTTON_COUNT):
+            combo = ComboBox()
+            for pin in hidmap.ALLOWED_PINS:
+                combo.addItem(f"GP{pin}", pin)
+            combo.currentIndexChanged.connect(self._check_pins)
+            self._pin_combos.append(combo)
+            row = QHBoxLayout()
+            row.addWidget(_label(tr("Button {number}", number=i + 1), "InfoName"))
+            row.addStretch()
+            row.addWidget(combo)
+            grid.addLayout(row, i % 4, i // 4)   # два столбца: 1–4 слева, 5–8 справа
+        pins_box_layout.addLayout(grid)
+        self._pins_error = _label(name="Note", wrap=True)
+        pins_box_layout.addWidget(self._pins_error)
+        self._pins_save = QPushButton(tr("Save"))
+        self._pins_save.setObjectName("DialogButton")
+        self._pins_save.setCursor(Qt.PointingHandCursor)
+        self._pins_save.clicked.connect(self._save_pins)
+        pins_reset = QPushButton(tr("Reset to default"))
+        pins_reset.setObjectName("DialogButton")
+        pins_reset.setCursor(Qt.PointingHandCursor)
+        pins_reset.clicked.connect(lambda: self._fill_pins(hidmap.DEFAULT_PINS))
+        pins_buttons = QHBoxLayout()
+        pins_buttons.addWidget(self._pins_save)
+        pins_buttons.addWidget(pins_reset)
+        pins_buttons.addStretch()
+        pins_box_layout.addLayout(pins_buttons)
+        pins_box_layout.addWidget(_label(tr("Pins are applied right after saving. Needs firmware that supports pins: "
+                                           "if yours is older, flash it below. Tip: the easiest way to find a pin "
+                                           "is the button test on the left."), "Note", wrap=True))
+        self._fill_pins(self._pins)
 
         firmware = Card(tr("Firmware"))
-        firmware.body.addWidget(_label(tr("The firmware does not report its version yet. To upload it from the app, "
-                                          "use Settings → Flash."), "Note", wrap=True))
+        self.flash_button = QPushButton(tr("Flash"))
+        self.flash_button.setObjectName("DialogButton")
+        self.flash_button.setCursor(Qt.PointingHandCursor)
+        self.flash_button.setEnabled(flash is not None)
+        self.flash_button.clicked.connect(self._confirm_flash)
+        self.flash_status = _label(name="Note", wrap=True)
+        self.flash_status.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.flash_status.hide()
+        firmware.body.addWidget(SettingRow(
+            tr("Controller firmware"),
+            tr("Builds firmware/streamdeck/streamdeck.ino and uploads it to the Pico. "
+               "Needs Arduino IDE with the arduino-pico core."), self.flash_button))
+        firmware.body.addWidget(self.flash_status)
+        self.flash_progress.connect(self._show_flash)
+        self.flash_finished.connect(self._on_flashed)
 
         # --- раскладка: две колонки карточек ---
         left = QVBoxLayout()
@@ -294,9 +406,10 @@ class DevicePage(QWidget):
         left.addStretch()
         right = QVBoxLayout()
         right.setSpacing(16)
-        right.addWidget(light)
         right.addWidget(memory)
+        right.addWidget(pins_card)
         right.addWidget(firmware)
+        right.addWidget(light)
         right.addStretch()
         columns = QHBoxLayout()
         columns.setSpacing(16)
@@ -341,6 +454,59 @@ class DevicePage(QWidget):
         label.setObjectName("InfoValue" if count else "InfoValueMuted")
         label.style().unpolish(label)
         label.style().polish(label)
+
+    def _show_pins_info(self) -> None:
+        self._used.setText(_pin_ranges(self._pins))
+        self._free.setText(_pin_ranges(set(hidmap.ALLOWED_PINS) - set(self._pins)))
+
+    def _fill_pins(self, pins) -> None:
+        for combo, pin in zip(self._pin_combos, pins):
+            combo.setCurrentIndex(max(0, combo.findData(pin)))
+        self._check_pins()
+
+    def _check_pins(self) -> None:
+        """Повторяющиеся пины — красным, «Сохранить» выключено."""
+        values = [c.currentData() for c in self._pin_combos]
+        dup = {v for v in values if values.count(v) > 1}
+        for combo, v in zip(self._pin_combos, values):
+            combo.setProperty("invalid", v in dup)
+            combo.style().unpolish(combo)
+            combo.style().polish(combo)
+        self._pins_error.setText(tr("The same pin is chosen for several buttons: {pins}",
+                                    pins=", ".join(f"GP{p}" for p in sorted(dup))) if dup else "")
+        self._pins_error.setVisible(bool(dup))
+        self._pins_save.setEnabled(not dup)
+
+    def _save_pins(self) -> None:
+        pins = [c.currentData() for c in self._pin_combos]
+        if not hidmap.valid_pins(pins):
+            return
+        self._pins = pins
+        self._show_pins_info()
+        self.pins_changed.emit(pins)
+
+    def _confirm_flash(self) -> None:
+        box = QMessageBox(QMessageBox.Question, tr("Flash controller"),
+                          tr("Replace the controller firmware with the current streamdeck.ino? "
+                             "The buttons do not work during the upload, do not unplug the board."),
+                          QMessageBox.Yes | QMessageBox.Cancel, self)
+        box.button(QMessageBox.Yes).setText(tr("Flash"))
+        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
+        box.setDefaultButton(QMessageBox.Cancel)
+        if box.exec() == QMessageBox.Yes:
+            self.start_flash()
+
+    def start_flash(self) -> None:
+        self.flash_button.setEnabled(False)
+        self._flash(self.flash_progress.emit, self.flash_finished.emit)
+
+    def _show_flash(self, text: str) -> None:
+        self.flash_status.setText(text)
+        self.flash_status.show()
+
+    def _on_flashed(self, ok: bool, text: str) -> None:
+        self.flash_button.setEnabled(True)
+        self._show_flash(("✓ " if ok else "✕ " + tr("Failed (details in the event log):") + "\n") + text)
 
     def set_port(self, port: Optional[str]) -> None:
         if port != self._port:

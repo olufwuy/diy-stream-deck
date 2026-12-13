@@ -227,7 +227,9 @@ def _run() -> int:
         отправить плате назначения кнопок режима KEY. Может вызваться из потока порта."""
         with sync_lock:     # иначе более старый пресет может перезаписать свежий
             device_commands[:] = hidmap.preset_commands(store.raw())
-            reader.set_commands(device_commands)
+            pins = settings.get("pins")
+            # битые pins в settings.json не шлём: иначе S затрёт пины в EEPROM платы умолчаниями
+            reader.set_commands(([hidmap.pins_command(pins)] if hidmap.valid_pins(pins) else []) + device_commands)
 
     def on_config_change() -> None:
         sync_device()
@@ -312,9 +314,17 @@ def _run() -> int:
 
     window.set_page("integrations", IntegrationsPage(settings, obs.check))
 
-    device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"))
+    device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"),
+                            pins=settings.get("pins"),
+                            flash=lambda progress, done: firmware.start(reader, progress, done))
     window.set_page("device", device_page)
     device_page.reconnect_requested.connect(reader.reconnect)
+
+    def save_pins(pins: list) -> None:
+        settings.set("pins", pins)
+        sync_device()
+
+    device_page.pins_changed.connect(save_pins)
     device_page.suppress_changed.connect(lambda on: suppress_actions.set() if on else suppress_actions.clear())
     bridge.device_status.connect(device_page.set_port)
 
@@ -335,8 +345,7 @@ def _run() -> int:
 
     hotkeys.open_requested.connect(window.bring_to_front)
     hotkeys.preset_requested.connect(preset_by_number)
-    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys,
-                                 flash=lambda progress, done: firmware.start(reader, progress, done))
+    settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys)
     presets_page.set_hotkeys_enabled(settings.get("hotkey_presets"))
     settings_page.preset_hotkeys_changed.connect(presets_page.set_hotkeys_enabled)
     window.set_page("settings", settings_page)

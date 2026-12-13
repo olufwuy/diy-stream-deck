@@ -195,6 +195,7 @@ QComboBox {{
 }}
 QComboBox:focus, QComboBox:on {{ border-color: {ACCENT}; }}
 QComboBox:disabled {{ color: {TEXT_3}; }}
+QComboBox[invalid="true"] {{ border-color: {ERROR}; }}
 QComboBox::drop-down {{ border: 0; width: 30px; }}
 QComboBox::down-arrow {{ image: url("{CHEVRON}"); width: 12px; height: 12px; }}
 QComboBox QAbstractItemView {{

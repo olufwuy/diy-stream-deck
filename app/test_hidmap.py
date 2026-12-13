@@ -82,6 +82,15 @@ device.RETRY_SECONDS = 0.05
 reader = device.DeviceReader(lambda b, p: None)
 reader.set_commands(["E1", "S"])
 reader.start()
+ok = [5, 4, 3, 2, 8, 7, 6, 9]
+assert hidmap.valid_pins(ok) and hidmap.valid_pins(hidmap.DEFAULT_PINS) and hidmap.valid_pins([0, 1, 2, 22, 26, 27, 28, 9])
+for bad in ([2, 3, 4, 5, 6, 7, 8, 8], [23, 3, 4, 5, 6, 7, 8, 9], [24, 3, 4, 5, 6, 7, 8, 9], [25, 3, 4, 5, 6, 7, 8, 9],
+            [29, 3, 4, 5, 6, 7, 8, 9], [-1, 3, 4, 5, 6, 7, 8, 9], ok[:7], ok + [10], [2.0] + ok[1:], ["2"] + ok[1:],
+            [True] + ok[1:], None, "23456789"):
+    assert not hidmap.valid_pins(bad), bad
+assert hidmap.pins_command(ok) == "G 5 4 3 2 8 7 6 9"
+assert hidmap.pins_command([2, 2, 4, 5, 6, 7, 8, 9]) == "G 2 3 4 5 6 7 8 9"
+
 try:
     wait(lambda: FakeSerial.writes == ["E1\nS\n"], "первая отправка")
     reader.set_commands(["K1 00 04", "S"])

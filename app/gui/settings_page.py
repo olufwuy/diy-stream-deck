@@ -10,7 +10,7 @@ import shutil
 import subprocess
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
@@ -98,14 +98,10 @@ class SettingsPage(QWidget):
     close_to_tray_changed = Signal(bool)
     notifications_changed = Signal(bool)
     preset_hotkeys_changed = Signal(bool)
-    flash_progress = Signal(str)             # приходят из потока прошивки
-    flash_finished = Signal(bool, str)
     restart_requested = Signal()             # язык сменили и согласились перезапустить программу
 
     def __init__(self, settings: Settings, store: ConfigStore, config_path: Path, log_path: Path,
-                 hotkeys: Optional[GlobalHotkeys] = None,
-                 flash: Optional[Callable[[Callable, Callable], None]] = None):
-        """flash(progress, done) — собрать и загрузить прошивку в фоне (firmware.start)."""
+                 hotkeys: Optional[GlobalHotkeys] = None):
         super().__init__()
         self._settings = settings
         self._hotkeys = hotkeys
@@ -202,23 +198,6 @@ class SettingsPage(QWidget):
         config_section = self._section(tr("Configuration"), [card])
         config_section.layout().addWidget(self._config_status)
 
-        # --- прошивка ---
-        self._flash = flash
-        self.flash_button = _button(tr("Flash"))
-        self.flash_button.setEnabled(flash is not None)
-        self.flash_button.clicked.connect(self._confirm_flash)
-        self.flash_status = _label(name="Note", wrap=True)
-        self.flash_status.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.flash_status.hide()
-        firmware_section = self._section(tr("Firmware"), [
-            SettingRow(tr("Controller firmware"),
-                       tr("Builds firmware/streamdeck/streamdeck.ino and uploads it to the Pico. "
-                          "Needs Arduino IDE with the arduino-pico core."), self.flash_button),
-        ])
-        firmware_section.layout().addWidget(self.flash_status)
-        self.flash_progress.connect(self._show_flash)
-        self.flash_finished.connect(self._on_flashed)
-
         # --- о программе ---
         about = QHBoxLayout()
         about.addWidget(_label(tr("DIY Stream Deck · app version {version}", version=APP_VERSION), "Caption"))
@@ -234,7 +213,7 @@ class SettingsPage(QWidget):
         content.setObjectName("PresetsList")
         column = QVBoxLayout()
         column.setSpacing(22)
-        for widget in (general, launch, hotkeys, config_section, firmware_section):
+        for widget in (general, launch, hotkeys, config_section):
             column.addWidget(widget)
         column.addLayout(about)
         column.addStretch()
@@ -259,29 +238,6 @@ class SettingsPage(QWidget):
         layout.addWidget(scroll, 1)
 
         self.apply_hotkeys()
-
-    def _confirm_flash(self) -> None:
-        box = QMessageBox(QMessageBox.Question, tr("Flash controller"),
-                          tr("Replace the controller firmware with the current streamdeck.ino? "
-                             "The buttons do not work during the upload, do not unplug the board."),
-                          QMessageBox.Yes | QMessageBox.Cancel, self)
-        box.button(QMessageBox.Yes).setText(tr("Flash"))
-        box.button(QMessageBox.Cancel).setText(tr("Cancel"))
-        box.setDefaultButton(QMessageBox.Cancel)
-        if box.exec() == QMessageBox.Yes:
-            self.start_flash()
-
-    def start_flash(self) -> None:
-        self.flash_button.setEnabled(False)
-        self._flash(self.flash_progress.emit, self.flash_finished.emit)
-
-    def _show_flash(self, text: str) -> None:
-        self.flash_status.setText(text)
-        self.flash_status.show()
-
-    def _on_flashed(self, ok: bool, text: str) -> None:
-        self.flash_button.setEnabled(True)
-        self._show_flash(("✓ " if ok else "✕ " + tr("Failed (details in the event log):") + "\n") + text)
 
     @staticmethod
     def _section(title: str, rows: list[QWidget]) -> QWidget:

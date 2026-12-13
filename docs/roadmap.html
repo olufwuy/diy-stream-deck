@@ -167,7 +167,7 @@ const PHASES = [
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
       text: ["Modelled in sculta (models/). Fits found by test prints: 14.2 mm switch cutouts in a 1.5 mm plate, 0.4 mm around the Pico, M4 countersunk screws. Three case variants are ready to print.",
              "Модели в sculta (models/). Посадки подобраны пробной печатью: вырез 14.2 мм в пластине 1.5 мм, зазор 0.4 мм вокруг Pico, винты M4 потай. Готовы три варианта корпуса."],
-      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted", "6b три варианта корпуса: плоский, компактный, с наклоном"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0]] },
+      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted (cdf347e)", "6b три варианта корпуса: плоский, компактный, с наклоном (cdf347e)"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0]] },
     { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
     { n: "8", title: ["Support for a simpler board", "Поддержка платы попроще"], status: "todo",
       text: ["The Pico is more than eight buttons need. Candidates: RP2040-Zero (same chip, smaller) and Pro Micro with ATmega32U4 (simpler chip, needs its own firmware build and flashing). Native USB is required.",
@@ -202,6 +202,8 @@ const PHASES = [
     { n: "14", title: ["Drag-and-drop macro steps", "Перетаскивание шагов макроса"], status: "done", commit: "bc71dda", date: "07.12" },
     { n: "15", title: ["Record system shortcuts (Alt+Tab, Win+D…)", "Запись системных сочетаний (Alt+Tab, Win+D…)"], status: "done", commit: "83ad06d", date: "09.12",
       text: ["While recording, a low-level keyboard hook swallows keys so Windows does not act on them. Ctrl+Alt+Del and Win+L stay impossible.", "Пока идёт запись, низкоуровневый перехват клавиатуры забирает нажатия, и Windows их не выполняет. Ctrl+Alt+Del и Win+L — по-прежнему нельзя."] },
+    { n: "22", title: ["Button pins from the app", "Пины кнопок из программы"], status: "done", date: "13.12",
+      text: ["Firmware command G stores the GP pin of each button in EEPROM; a collapsible Button pins card on the Device page. Flash moved from Settings to the Device page.", "Команда G в прошивке хранит GP-пин каждой кнопки в EEPROM; сворачиваемая карточка «Пины кнопок» в «Устройстве». «Прошить» перенесена из «Настроек» в «Устройство»."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
     { n: "8a", title: ["Audio: mic mute, per-app volume", "Звук: мьют микрофона, громкость приложений"], status: "done", commit: "a7c9e73", date: "01.12" },
@@ -297,6 +299,7 @@ const HISTORY = [
   ["8ec72bc", "12.12 20:58", "Tools: sculta for 3D (case), MCP server and skill", "Инструменты: sculta для 3D (корпус), MCP-сервер и скилл"],
   ["d9a13c7", "12.12 21:01", "Tools: models/ folder, part sizes, model agents", "Инструменты: папка models/, размеры деталей, агенты для моделей"],
   ["522db9d", "12.12 21:22", "3D, step 1: fit test coupons", "3D, шаг 1: тестовые образцы посадок"],
+  ["cdf347e", "13.12 23:34", "3D, step 2: fits from test prints, 53 mm Pico stands, three case variants", "3D, шаг 2: посадки по пробной печати, стенды под Pico 53 мм, три варианта корпуса"],
 ];
 
 const QUESTIONS = [
