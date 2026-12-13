@@ -22,7 +22,7 @@ import presets as preset_logic
 from config import BUTTON_COUNT
 from gui import theme
 from gui.settings_page import SettingRow
-from gui.widgets import ComboBox
+from gui.widgets import ComboBox, keep_width
 from i18n import tr
 
 LOG_LINES = 300
@@ -426,6 +426,7 @@ class DevicePage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(scroll)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

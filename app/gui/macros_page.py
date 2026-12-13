@@ -23,7 +23,7 @@ import presets
 from config import MAX_DELAY_MS, ConfigError
 from gui import icons, theme
 from gui.key_recorder import KeyRecorder
-from gui.widgets import SpinBox
+from gui.widgets import SpinBox, keep_width
 from i18n import get_language, tr
 
 log = logging.getLogger("gui")
@@ -430,6 +430,7 @@ class MacrosPage(QWidget):
         list_scroll.setWidgetResizable(True)
         list_scroll.setFrameShape(QFrame.NoFrame)
         list_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(list_scroll)
         list_scroll.setFixedWidth(LIST_WIDTH)
 
         # --- редактор ---
@@ -509,6 +510,7 @@ class MacrosPage(QWidget):
         editor_scroll.setWidgetResizable(True)
         editor_scroll.setFrameShape(QFrame.NoFrame)
         editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(editor_scroll)
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)

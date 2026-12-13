@@ -26,7 +26,7 @@ from settings import Settings
 from gui import APP_VERSION, icons
 from gui.hotkeys import OPEN_TEXT, PRESETS_TEXT, GlobalHotkeys
 from gui.tray_icon import open_in_editor
-from gui.widgets import ComboBox, Switch
+from gui.widgets import ComboBox, Switch, keep_width
 
 log = logging.getLogger("gui")
 
@@ -230,6 +230,7 @@ class SettingsPage(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(scroll)
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)

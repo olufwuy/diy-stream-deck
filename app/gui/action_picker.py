@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButto
 
 from gui import icons, theme
 from gui.action_catalog import ActionSpec, categories, category_of, specs
-from gui.widgets import ModalOverlay
+from gui.widgets import ModalOverlay, keep_width
 from i18n import tr
 
 CARD_SIZE = QSize(820, 600)
@@ -174,6 +174,7 @@ class ActionPicker(ModalOverlay):
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(scroll)
 
         middle = QHBoxLayout()
         middle.setContentsMargins(0, 0, 0, 0)

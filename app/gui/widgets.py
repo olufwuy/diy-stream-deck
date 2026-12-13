@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
-from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialog, QFrame, QSpinBox, QWidget
+from PySide6.QtWidgets import QAbstractButton, QComboBox, QDialog, QFrame, QScrollArea, QSpinBox, QWidget
 
 from gui import theme
 
@@ -136,3 +136,15 @@ class ModalOverlay(QDialog):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if not self.card.geometry().contains(event.position().toPoint()):
             self.reject()
+
+
+def keep_width(scroll: QScrollArea) -> None:
+    """Ширина содержимого не зависит от полосы прокрутки: пока полоса скрыта, справа резервируется место под неё
+    (иначе при появлении полосы viewport сужается и все карточки «прыгают»)."""
+    bar = scroll.verticalScrollBar()
+
+    def update(_min: int = 0, maximum: int = 0) -> None:
+        scroll.setViewportMargins(0, 0, 0 if maximum > 0 else bar.sizeHint().width(), 0)
+
+    bar.rangeChanged.connect(update)
+    update(0, bar.maximum())

@@ -122,7 +122,7 @@
     <header>
       <div>
         <h1 id="pageTitle"></h1>
-        <div class="sub"><span data-i18n="updated"></span> <span id="updated">13.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
+        <div class="sub"><span data-i18n="updated"></span> <span id="updated">14.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
       </div>
       <div class="seg" id="filter">
         <button data-f="all" class="active" data-i18n="f_all"></button>
@@ -202,7 +202,7 @@ const PHASES = [
     { n: "14", title: ["Drag-and-drop macro steps", "Перетаскивание шагов макроса"], status: "done", commit: "bc71dda", date: "07.12" },
     { n: "15", title: ["Record system shortcuts (Alt+Tab, Win+D…)", "Запись системных сочетаний (Alt+Tab, Win+D…)"], status: "done", commit: "83ad06d", date: "09.12",
       text: ["While recording, a low-level keyboard hook swallows keys so Windows does not act on them. Ctrl+Alt+Del and Win+L stay impossible.", "Пока идёт запись, низкоуровневый перехват клавиатуры забирает нажатия, и Windows их не выполняет. Ctrl+Alt+Del и Win+L — по-прежнему нельзя."] },
-    { n: "22", title: ["Button pins from the app", "Пины кнопок из программы"], status: "done", date: "13.12",
+    { n: "22", title: ["Button pins from the app", "Пины кнопок из программы"], status: "done", commit: "d36c9c2", date: "13.12",
       text: ["Firmware command G stores the GP pin of each button in EEPROM; a collapsible Button pins card on the Device page. Flash moved from Settings to the Device page.", "Команда G в прошивке хранит GP-пин каждой кнопки в EEPROM; сворачиваемая карточка «Пины кнопок» в «Устройстве». «Прошить» перенесена из «Настроек» в «Устройство»."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
@@ -241,6 +241,8 @@ const PHASES = [
       text: ["The New preset card limited the row to its own height.", "Карточка «Новый пресет» ограничивала высоту ряда своей высотой."] },
     { n: "13d", title: ["Presets page on very wide windows", "«Пресеты» на очень широком окне"], status: "done", commit: "cbdadc3", date: "10.12",
       text: ["Cards keep the right height when the window is stretched across two monitors and back; card width is capped.", "Карточки держат правильную высоту, когда окно растянули на два монитора и обратно; ширина карточки ограничена."] },
+    { n: "22a", title: ["Window no longer jumps when a scrollbar appears", "Окно не «прыгает», когда появляется полоса прокрутки"], status: "done", date: "14.12",
+      text: ["Space for the scrollbar is always reserved, so cards keep their width when a section grows or shrinks.", "Место под полосу прокрутки зарезервировано всегда: карточки не меняют ширину, когда раздел растёт или сжимается."] },
   ]},
 ];
 
@@ -300,6 +302,7 @@ const HISTORY = [
   ["d9a13c7", "12.12 21:01", "Tools: models/ folder, part sizes, model agents", "Инструменты: папка models/, размеры деталей, агенты для моделей"],
   ["522db9d", "12.12 21:22", "3D, step 1: fit test coupons", "3D, шаг 1: тестовые образцы посадок"],
   ["cdf347e", "13.12 23:34", "3D, step 2: fits from test prints, 53 mm Pico stands, three case variants", "3D, шаг 2: посадки по пробной печати, стенды под Pico 53 мм, три варианта корпуса"],
+  ["d36c9c2", "13.12 23:58", "GUI, step 22: button pins from the app, Flash moved to Device", "GUI, шаг 22: пины кнопок из программы, «Прошить» перенесена в «Устройство»"],
 ];
 
 const QUESTIONS = [

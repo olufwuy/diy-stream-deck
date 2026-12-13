@@ -36,7 +36,7 @@ from gui.describe import (ButtonView, audio_command_titles, describe, icon_title
 from gui.device_grid import MAX_WIDTH, DeviceGrid
 from gui.key_recorder import KeyRecorder
 from gui.preset_ops import PresetOps
-from gui.widgets import ComboBox, SpinBox, Swatch
+from gui.widgets import ComboBox, SpinBox, Swatch, keep_width
 from i18n import tr
 
 log = logging.getLogger("gui")
@@ -1100,6 +1100,7 @@ class ButtonsPage(QWidget):
         inspector_scroll.setWidgetResizable(True)
         inspector_scroll.setFrameShape(QFrame.NoFrame)
         inspector_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(inspector_scroll)
         inspector_scroll.setFixedWidth(INSPECTOR_WIDTH)
 
         body = QHBoxLayout()

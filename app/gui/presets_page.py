@@ -17,6 +17,7 @@ from config import BUTTON_COUNT
 from gui import icons, theme
 from gui.describe import describe
 from gui.preset_ops import PresetOps
+from gui.widgets import keep_width
 from i18n import tr
 
 CARD_MIN_WIDTH = 220
@@ -286,6 +287,7 @@ class PresetsPage(QWidget):
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.NoFrame)
         self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(self._scroll)
 
         # --- как переключать ---
         panel = QWidget()
@@ -315,6 +317,7 @@ class PresetsPage(QWidget):
         panel_scroll.setWidgetResizable(True)
         panel_scroll.setFrameShape(QFrame.NoFrame)
         panel_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        keep_width(panel_scroll)
         panel_scroll.setFixedWidth(PANEL_WIDTH)
 
         body = QHBoxLayout()
