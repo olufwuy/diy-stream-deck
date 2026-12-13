@@ -7,17 +7,21 @@ plate_thick = 1.5      # parts.md: MX
 txt_depth = 0.6        # spec.md: выступ текста, 3 слоя по 0.2
 txt_h = 4.0            # spec.md: высота букв
 joint_txt_h = 3.0      # spec.md: подписи у joint
-pico_l = 51.0          # parts.md: плата Pico
+pico_l = 53.0          # parts.md: плата Pico (USB-C клон, со слов владельца)
 pico_w = 21.0          # parts.md
-pico_wall = 2.0        # spec.md: стенка рамки
-pico_h = 4.0           # spec.md: высота рамки
+pico_t = 1.0           # parts.md: толщина платы
+pico_wall = 1.2        # spec.md: стенка скобы и сечение рейки
+clip_len = 7.0         # spec.md: скоба по X снаружи (стенка + 5.8)
+clip_h = 3.5           # spec.md: высота скобы
 stop_h = 2.0           # spec.md / parts.md: высота под платой (упор)
-stop_len = 1.5         # spec.md: ширина упора по X
+stop_len = 3.0         # spec.md: упор-полка по X от внутренней грани торца
+rail_h = 1.2           # spec.md: высота боковых реек
 usb_w = 12.0           # spec.md: вырез под штекер USB-C
 usb_z = 1.0            # spec.md: низ выреза USB от z
 tab_x = 8.0            # spec.md: язычок-подпись
-tab_y = 12.0           # spec.md
-pico_txt_h = 3.0       # отклонение от spec.md (4.0): "0.2" при 4 мм шире язычка 8 мм
+tab_y = 6.0            # spec.md
+tab_h = 1.2            # spec.md
+pico_txt_h = 3.0       # spec.md: высота текста на язычке
 joint_x = 46.0         # spec.md: след joint_top / joint_bottom (столбцы 9 + 14i)
 joint_y = 33.0         # spec.md
 top_t = 3.0            # spec.md: толщина joint_top
@@ -62,13 +66,19 @@ def build_plate() = box(102, 20 + ov, plate_thin, at=(51, 10 + ov / 2, 0), z0=0)
   | add(lbl("1.2", 5, 11, plate_thin))
   | add(lbl("1.5", 5, 29, plate_thick))
 
-# ---------- 2. pico_gXX (центр кармана в (0,0), потом сдвиг) ----------
-def build_pico(g) = box(pico_l + 2 * g + 2 * pico_wall, pico_w + 2 * g + 2 * pico_wall, pico_h, z0=0)
-  | cut(box(pico_l + 2 * g, pico_w + 2 * g, pico_h + 2, z0=-1))
-  | add(box(stop_len + ov, pico_w + 2 * g + 2 * ov, stop_h, at=(-(pico_l + 2 * g) / 2 + (stop_len - ov) / 2, 0, 0), z0=0))
-  | add(box(stop_len + ov, pico_w + 2 * g + 2 * ov, stop_h, at=((pico_l + 2 * g) / 2 - (stop_len - ov) / 2, 0, 0), z0=0))
-  | cut(box(pico_wall + stop_len + 2, usb_w, pico_h, at=(-(pico_l + 2 * g) / 2 - pico_wall - 1 + (pico_wall + stop_len + 2) / 2, 0, 0), z0=usb_z))
-  | add(box(tab_x + ov, tab_y, stop_h, at=((pico_l + 2 * g) / 2 + pico_wall + (tab_x - ov) / 2, 0, 0), z0=0))
+# ---------- 2. pico_gXX "стенд": две скобы + боковые рейки (центр кармана в (0,0), потом сдвиг) ----------
+def _hl(g) = (pico_l + 2 * g) / 2
+def _hw(g) = (pico_w + 2 * g) / 2
+# скоба на торце: sg = -1 слева (x = min), +1 справа
+def clip(g, sg) = box(clip_len, 2 * _hw(g) + 2 * pico_wall, clip_h, at=(sg * (_hl(g) + pico_wall - clip_len / 2), 0, 0), z0=0)
+  | cut(box(clip_len, 2 * _hw(g), clip_h + 2, at=(sg * (_hl(g) - clip_len / 2), 0, 0), z0=-1))
+  | add(box(stop_len + ov, 2 * _hw(g) + 2 * ov, stop_h, at=(sg * (_hl(g) - stop_len / 2 + ov / 2), 0, 0), z0=0))
+def build_pico(g) = clip(g, -1)
+  | add(clip(g, 1))
+  | add(box(2 * (_hl(g) + pico_wall - clip_len + 2 * ov), pico_wall + ov, rail_h, at=(0, _hw(g) + (pico_wall - ov) / 2, 0), z0=0))
+  | add(box(2 * (_hl(g) + pico_wall - clip_len + 2 * ov), pico_wall + ov, rail_h, at=(0, -_hw(g) - (pico_wall - ov) / 2, 0), z0=0))
+  | cut(box(pico_wall + stop_len + 2, usb_w, clip_h, at=(-_hl(g) - pico_wall - 1 + (pico_wall + stop_len + 2) / 2, 0, 0), z0=usb_z))
+  | add(box(tab_x + ov, tab_y, tab_h, at=(_hl(g) + pico_wall + (tab_x - ov) / 2, 0, 0), z0=0))
 
 # ---------- 3. joint_top ----------
 def build_top() = box(joint_x, joint_y, top_t, at=(joint_x / 2, joint_y / 2, 0), z0=0)
@@ -111,9 +121,9 @@ def build_bottom() = box(joint_x, joint_y, base_t, at=(joint_x / 2, joint_y / 2,
 
 # ---------- сцена: детали разнесены по XY ----------
 switch_plate = build_plate()
-pico_g02 = build_pico(0.2) | add(lbl("0.2", (pico_l + 0.2 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(31.7, 70, 0)
-pico_g03 = build_pico(0.3) | add(lbl("0.3", (pico_l + 0.3 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(101.8, 70, 0)
-pico_g04 = build_pico(0.4) | add(lbl("0.4", (pico_l + 0.4 * 2) / 2 + pico_wall + tab_x / 2, 0, stop_h, pico_txt_h)) | move(171.9, 70, 0)
+pico_g02 = build_pico(0.2) | add(lbl("0.2", (pico_l + 0.2 * 2) / 2 + pico_wall + tab_x / 2, 0, tab_h, pico_txt_h)) | move(27.9, 70, 0)
+pico_g03 = build_pico(0.3) | add(lbl("0.3", (pico_l + 0.3 * 2) / 2 + pico_wall + tab_x / 2, 0, tab_h, pico_txt_h)) | move(100, 70, 0)
+pico_g04 = build_pico(0.4) | add(lbl("0.4", (pico_l + 0.4 * 2) / 2 + pico_wall + tab_x / 2, 0, tab_h, pico_txt_h)) | move(170.1, 70, 0)
 joint_top = build_top() | move(0, 100, 0)
 joint_bottom = build_bottom() | move(60, 100, 0)
 
@@ -129,8 +139,10 @@ section(joint_bottom, 6.0)
 _top5 = build_top() | move(0, 0, 5)
 _pin = cyl(pin_d / 2, pin_top - boss_h, segs=SEG, at=(23, 7, 0), z0=boss_h)
 clearance(_pin, _top5)
-_board = box(pico_l, pico_w, 1.0, z0=2.0)
+_board = box(pico_l, pico_w, pico_t, z0=stop_h)
+_board_hi = box(pico_l, pico_w, 0.2, z0=stop_h + 0.4)
 _pico_chk = build_pico(0.2)
 section(_pico_chk, 2.5)
 section(_pico_chk, 0.5)
 clearance(_board, _pico_chk)
+clearance(_board_hi, _pico_chk)

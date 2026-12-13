@@ -1,0 +1,162 @@
+units("mm")
+
+# ---- размеры (мм); источник: models/case/spec.md и models/parts.md. Система координат — сборка, угол (0,0,0) ----
+X = 80.5               # spec.md: наружный размер
+Y = 82.0               # spec.md
+R = 3.0                # spec.md: скругление вертикальных углов
+wall = 2.4             # spec.md: стенка основания
+floor_t = 2.0          # spec.md: дно
+z_rim = 9.5            # spec.md: верх стенок/колонн основания = низ верха
+top_t = 3.0            # spec.md: толщина верха
+plate_t = 1.5          # parts.md: пластина под свитчи
+pocket_d = 1.5         # spec.md: глубина кармана снизу (top_t - plate_t)
+ch = 0.5               # spec.md: фаска от «слоновьей ноги» / верхняя кромка верха
+sw_cut = 14.2          # parts.md: вырез под свитч
+pitch = 19.05          # parts.md: шаг кнопок
+row_front_y = 20.1     # spec.md: центры ряда 5–8
+row_back_y = 39.15     # spec.md: центры ряда 1–4
+cx = 40.25             # spec.md: центр корпуса по X
+col_s = 11.5           # spec.md: сторона угловой колонны/площадки
+fix_c = 7.0            # spec.md: центр крепежа от краёв
+col_r = 4.5            # spec.md: внутренний радиус R4.5 угла колонны
+thru_d = 4.5           # parts.md: сквозное под M4
+csk_d = 9.4            # parts.md: зенковка Ø на верхней грани
+screw_d = 3.8          # parts.md: под вкручивание M4
+screw_ch = 0.5         # spec.md: фаска отверстия под вкручивание
+pin_d = 4.0            # parts.md: шип
+pin_h = 2.0            # spec.md: высота шипа
+pin_ch = 0.5           # spec.md: фаска шипа
+slot_d = 4.4           # parts.md: паз
+slot_depth = 2.3       # spec.md: глубина паза
+slot_ch = 0.4          # spec.md: фаска паза на входе
+sup_d = 4.0            # spec.md: опоры пластины
+sup_top = 10.8         # spec.md: верх опор
+sup_y = 29.625         # spec.md: ряд опор
+pico_l = 53.0          # parts.md
+pico_w = 21.0          # parts.md
+pico_t = 1.0           # parts.md
+gap = 0.4              # parts.md: зазор платы в гнезде
+yc = 59.35             # spec.md: центр гнезда по Y
+shelf_h = 2.0          # spec.md: высота полок над дном (z 2.0…4.0)
+shelf_len = 3.0        # spec.md: длина полки вдоль платы
+clip_wall = 1.2        # spec.md: стенка скобы
+clip_len = 5.8         # spec.md: скоба вдоль платы
+clip_top = 5.5         # spec.md: верх скоб
+usb_w = 13.0           # spec.md: вырез под штекер
+usb_z = 3.0            # spec.md: низ выреза
+usb_x = 6.4            # spec.md: вырез до x
+post_d = 4.0           # spec.md: стойки прижима
+post_z = 5.3           # spec.md: низ стоек (0.3 над платой)
+post_x = 52.8          # spec.md
+post_y0 = 53.65        # spec.md
+post_y1 = 65.05        # spec.md
+gap_print = 10.0       # spec.md: промежуток между деталями в сцене
+ov = 0.02              # перекрытие соединяемых тел
+SEG = 64               # сегменты цилиндров
+
+nest_x0 = wall                              # гнездо Pico: x от стенки
+nest_x1 = wall + 3.8 + pico_l + gap - 0.4   # = 56.2 (плата x 2.8…55.8 + зазор 0.4)
+nest_y0 = yc - pico_w / 2 - gap             # 48.45
+nest_y1 = yc + pico_w / 2 + gap             # 70.25
+board_x0 = wall + gap                       # 2.8
+board_z0 = shelf_h + 2.0                    # 4.0: верх полок = низ платы
+x_l = fix_c                                 # центры крепежа: FL (x_l,y_f) и BR (x_r,y_b) — винты; FR (x_r,y_f) и BL (x_l,y_b) — шипы
+x_r = X - fix_c
+y_f = fix_c
+y_b = Y - fix_c
+
+# фаска-конус сверху отверстия радиуса r на плоскости ztop (45 град), как в fit-test
+def chamf_up(r, ztop, c) = cone(r - 0.1, r + c + 0.5, c + 0.6, segs=SEG, z0=ztop - c - 0.1)
+# фаска снизу
+def chamf_dn(r, zbot, c) = cone(r + c + 0.5, r - 0.1, c + 0.6, segs=SEG, z0=zbot - 0.5)
+
+# корпус со скруглёнными углами, z0..z0+h
+def outer(h, z0) = box(X, Y, h, at=(X / 2, Y / 2, 0), z0=z0) | bevel(vertical, R, segs=8)
+
+# угловая форма (колонна/площадка), угол (ax, ay), направление (sx, sy); внутрь стенки уходит с 2.0 (в 2.4 стенке)
+def corner(ax, ay, sx, sy, z0, h) = box(5.0, 9.5, h, at=(ax + sx * 4.5, ay + sy * 6.75, 0), z0=z0)
+  | add(box(9.5, 5.0, h, at=(ax + sx * 6.75, ay + sy * 4.5, 0), z0=z0))
+  | add(cyl(col_r, h, segs=SEG, at=(ax + sx * fix_c, ay + sy * fix_c, 0), z0=z0))
+def corners(z0, h) = corner(0, 0, 1, 1, z0, h)
+  | add(corner(X, 0, -1, 1, z0, h))
+  | add(corner(0, Y, 1, -1, z0, h))
+  | add(corner(X, Y, -1, -1, z0, h))
+
+# ---------- case_bottom ----------
+_cavity = box(X - 2 * wall, Y - 2 * wall, 20, at=(X / 2, Y / 2, 0), z0=floor_t)
+_pin_prof = [(0, z_rim - ov), (pin_d / 2, z_rim - ov), (pin_d / 2, z_rim + pin_h - pin_ch), (pin_d / 2 - pin_ch, z_rim + pin_h), (0, z_rim + pin_h)]
+_screws = [(x_l, y_f, 0), (x_r, y_b, 0)]
+_slots = [(x_r, y_f, 0), (x_l, y_b, 0)]
+_posts = [(post_x, post_y0, 0), (post_x, post_y1, 0)]
+_sups = [(cx - pitch, sup_y, 0), (cx, sup_y, 0), (cx + pitch, sup_y, 0)]
+def shelf(x0, x1) = box(x1 - x0, nest_y1 - nest_y0 + 2 * ov, shelf_h + ov, at=((x0 + x1) / 2, yc, 0), z0=floor_t - ov)
+def wall_y(x0, x1, y0, y1) = box(x1 - x0, y1 - y0, clip_top - floor_t + ov, at=((x0 + x1) / 2, (y0 + y1) / 2, 0), z0=floor_t - ov)
+_c_y0 = nest_y0 - clip_wall
+_c_y1 = nest_y1 + clip_wall
+case_bottom = outer(z_rim, 0)
+  | bevel(bottom_rim, ch)
+  | cut(_cavity)
+  | add(corners(0, z_rim))
+  | add(revolve(_pin_prof, segs=SEG), at=_slots)
+  | add(cyl(sup_d / 2, sup_top - floor_t + ov, segs=SEG, z0=floor_t - ov), at=_sups)
+  | add(shelf(wall - 0.4, wall + shelf_len))
+  | add(shelf(nest_x1 - shelf_len, nest_x1))
+  | add(wall_y(wall - 0.4, wall + clip_len + clip_wall, _c_y0, nest_y0))
+  | add(wall_y(wall - 0.4, wall + clip_len + clip_wall, nest_y1, _c_y1))
+  | add(wall_y(nest_x1 - clip_len, nest_x1 + ov, _c_y0, nest_y0))
+  | add(wall_y(nest_x1 - clip_len, nest_x1 + ov, nest_y1, _c_y1))
+  | add(wall_y(nest_x1 - ov, nest_x1 + clip_wall, _c_y0, _c_y1))
+  | cut(cyl(screw_d / 2, z_rim + 3, segs=SEG, z0=-1), at=_screws)
+  | cut(chamf_up(screw_d / 2, z_rim, screw_ch), at=_screws)
+  | cut(box(usb_x + 1, usb_w, 20, at=((usb_x - 1) / 2, yc, 0), z0=usb_z))
+
+# ---------- case_top: в сборке (z 5.3…12.5) ----------
+_pocket = box(X - 2 * wall, Y - 2 * wall, pocket_d + 1, at=(X / 2, Y / 2, 0), z0=z_rim - 1)
+  | cut(corners(z_rim - 2, pocket_d + 4))
+_csk_h = (csk_d - thru_d) / 2                 # высота конуса зенковки 90 град
+_sw_b = [(cx + (i - 1.5) * pitch, row_back_y, 0) for i in range(4)]
+_sw_f = [(cx + (i - 1.5) * pitch, row_front_y, 0) for i in range(4)]
+_top_asm = outer(top_t, z_rim)
+  | bevel(top_rim, ch)
+  | cut(_pocket)
+  | cut(box(sw_cut, sw_cut, 10, z0=z_rim - 2), at=_sw_b)
+  | cut(box(sw_cut, sw_cut, 10, z0=z_rim - 2), at=_sw_f)
+  | cut(cyl(thru_d / 2, 10, segs=SEG, z0=z_rim - 2), at=_screws)
+  | cut(cone(thru_d / 2, csk_d / 2 + 0.1, _csk_h + 0.1, segs=SEG, z0=z_rim + top_t - _csk_h), at=_screws)
+  | cut(cyl(slot_d / 2, slot_depth + 1, segs=SEG, z0=z_rim - 1), at=_slots)
+  | cut(chamf_dn(slot_d / 2, z_rim, slot_ch), at=_slots)
+  | cut(box(3.5, usb_w, pocket_d + 1, at=(0.75, yc, 0), z0=z_rim - 1))
+  | add(cyl(post_d / 2, z_rim + top_t - pocket_d - post_z + 0.5, segs=SEG, z0=post_z), at=_posts)
+
+# ---------- сцена ----------
+case_top = _top_asm | rot(0, 180, 0) | move(2 * X + gap_print, 0, z_rim + top_t)
+
+# ---------- вспомогательные тела и проверки из spec.md (с _ не выгружаются) ----------
+_top_up = _top_asm | move(0, 0, 0.01)
+_pins = cyl(pin_d / 2, pin_h, segs=SEG, z0=z_rim, at=_slots)
+_supports = cyl(sup_d / 2, sup_top - floor_t, segs=SEG, z0=floor_t, at=_sups)
+_sw = box(14.0, 14.0, 6.8, z0=4.2, at=_sw_b)   # задний ряд: корпус 3.5 + выводы 3.3 под пластиной (parts.md)
+_sw_front = box(14.0, 14.0, 6.8, z0=4.2, at=_sw_f)   # передний ряд
+_board = box(pico_l, pico_w, pico_t, at=(board_x0 + pico_l / 2, yc, 0), z0=board_z0)
+_board_hi = box(pico_l, pico_w, 0.2, at=(board_x0 + pico_l / 2, yc, 0), z0=board_z0 + 0.4)
+_plug = box(12.8, 12.0, 6.5, at=(board_x0 - 10 + 6.4, yc, 0), z0=3.35)   # штекер 12 x 6.5, x -10…2.8
+
+section(case_bottom, 1.0)
+section(case_bottom, 4.5)
+section(case_bottom, 7.0)
+section(case_bottom, 10.5)
+section(case_top, 0.6)
+section(case_top, 2.25)
+clearance(_top_asm, case_bottom)
+clearance(_top_up, case_bottom)
+clearance(_pins, _top_asm)
+clearance(_supports, _top_asm)
+clearance(_sw, _top_asm)
+clearance(_sw_front, _top_asm)
+clearance(_sw, case_bottom)
+clearance(_sw_front, case_bottom)
+clearance(_board, case_bottom)
+clearance(_board_hi, case_bottom)
+clearance(_board, _top_asm)
+clearance(_plug, case_bottom)
+clearance(_plug, _top_asm)

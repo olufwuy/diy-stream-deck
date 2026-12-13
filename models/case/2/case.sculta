@@ -1,0 +1,160 @@
+units("mm")
+
+# ---- размеры (мм); источник: models/case/2/spec.md и models/parts.md. Система координат — сборка, угол (0,0,0) ----
+X = 77.35              # spec.md: наружный размер
+Y = 56.0               # spec.md
+R = 3.0                # spec.md: скругление вертикальных углов
+wall = 2.4             # spec.md: стенка крышки
+floor_t = 2.0          # spec.md: дно
+pad_top = 3.0          # spec.md: верх площадок под винтами
+z_pl = 15.3            # spec.md: низ пластины
+plate_t = 1.5          # parts.md: пластина
+z_top = 16.8           # spec.md: верх пластины (z_pl + plate_t)
+ch = 0.5               # spec.md: фаска от «слоновьей ноги» / верхняя кромка
+sw_cut = 14.2          # parts.md: вырез под свитч
+pitch = 19.05          # parts.md: шаг кнопок
+cx = 38.675            # spec.md: центр блока кнопок по X
+cy = 28.0              # spec.md: середина между рядами
+thru_d = 4.5           # parts.md: сквозное под M4
+csk_d = 9.4            # parts.md: зенковка Ø
+screw_d = 3.8          # parts.md: под вкручивание M4
+screw_z0 = 3.0         # spec.md: низ глухого отверстия
+screw_z1 = 10.5        # spec.md: верх глухого отверстия
+screw_ch = 0.5         # spec.md: фаска входа
+pin_d = 4.0            # parts.md: шип
+pin_h = 2.0            # spec.md: высота шипа
+pin_ch = 0.5           # spec.md: фаска шипа
+slot_d = 4.4           # parts.md: паз
+slot_depth = 2.3       # spec.md: глубина паза
+slot_ch = 0.4          # spec.md: фаска паза
+sc = 6.7               # spec.md: центр винта от краёв
+sr = 3.9               # spec.md: радиус винтовой бобышки
+pc = 5.0               # spec.md: центр шипа от краёв
+pr = 4.2               # spec.md: радиус шиповой бобышки
+boss_lo = 2.0          # spec.md: бобышка начинается в 2.0 от края
+pad_lo = 2.6           # spec.md: площадка начинается в 2.6 (0.2 до стенки)
+rib_y0 = 26.5          # spec.md: ребро
+rib_y1 = 29.5          # spec.md
+rib_z0 = 11.8          # spec.md
+post_d = 3.0           # spec.md: стойка прижима
+post_x = 52.8          # spec.md
+post_z0 = 5.3          # spec.md
+pico_l = 53.0          # parts.md
+pico_w = 21.0          # parts.md
+pico_t = 1.0           # parts.md
+gap = 0.4              # parts.md: зазор платы в гнезде
+yc = 33.7              # spec.md: центр гнезда по Y
+board_x0 = 2.8         # spec.md: плата x 2.8…55.8
+board_z0 = 4.0         # spec.md: низ платы = верх полок
+clip_wall = 1.2        # spec.md: стенка скобы
+clip_top = 5.5         # spec.md: верх скоб
+usb_w = 13.0           # spec.md: вырез под штекер в стенке (y 27.2…40.2)
+usb_x = 3.4            # spec.md: вырез в стенке до x
+usb_zt = 11.0          # spec.md: верх выреза в стенке
+usb_sh_x = 6.4         # spec.md: вырез в полке до x
+usb_sh_z = 3.0         # spec.md: низ выреза в полке
+sw_w = 14.0            # spec.md: корпус свитча
+sw_z0 = 8.5            # spec.md: низ выводов (z сб.)
+wire_z0 = 6.5          # spec.md: низ зоны проводов
+gap_print = 10.0       # spec.md: промежуток между деталями в сцене
+ov = 0.02              # перекрытие соединяемых тел
+SEG = 64               # сегменты цилиндров
+
+nest_x1 = 56.2                      # spec.md: дальний край гнезда (плата 55.8 + 0.4)
+nest_y0 = yc - pico_w / 2 - gap     # 22.8
+nest_y1 = yc + pico_w / 2 + gap     # 44.6
+sh_a1 = 5.4                         # spec.md: полка у USB x 2.6…5.4
+sh_b0 = 53.2                        # spec.md: дальняя полка x 53.2…56.2
+clip_x1 = 9.4                       # spec.md: скоба у USB x 2.6…9.4
+clip_far = 50.4                     # spec.md: дальняя скоба x 50.4…56.2
+xr = X - pc                         # 72.35
+yb = Y - pc                         # 51.0
+
+def chamf_up(r, ztop, c) = cone(r - 0.1, r + c + 0.5, c + 0.6, segs=SEG, z0=ztop - c - 0.1)
+def chamf_dn(r, zbot, c) = cone(r + c + 0.5, r - 0.1, c + 0.6, segs=SEG, z0=zbot - 0.5)
+
+# корпус со скруглёнными углами, z0..z0+h
+def outer(h, z0) = box(X, Y, h, at=(X / 2, Y / 2, 0), z0=z0) | bevel(vertical, R, segs=8)
+
+# угловая форма у угла (ax, ay), направление (sx, sy): центр c от краёв, радиус r, старт lo от края
+def boss(ax, ay, sx, sy, c, r, lo, z0, h) = box(c - lo, c + r - lo, h, at=(ax + sx * (lo + c) / 2, ay + sy * (lo + c + r) / 2, 0), z0=z0)
+  | add(box(c + r - lo, c - lo, h, at=(ax + sx * (lo + c + r) / 2, ay + sy * (lo + c) / 2, 0), z0=z0))
+  | add(cyl(r, h, segs=SEG, at=(ax + sx * c, ay + sy * c, 0), z0=z0))
+def screw_bosses(lo, z0, h) = boss(0, 0, 1, 1, sc, sr, lo, z0, h) | add(boss(X, Y, -1, -1, sc, sr, lo, z0, h))
+def pin_bosses(lo, z0, h) = boss(X, 0, -1, 1, pc, pr, lo, z0, h) | add(boss(0, Y, 1, -1, pc, pr, lo, z0, h))
+
+_screws = [(sc, sc, 0), (X - sc, Y - sc, 0)]
+_slots = [(xr, pc, 0), (pc, yb, 0)]
+_sw_b = [(cx + (i - 1.5) * pitch, cy + pitch / 2, 0) for i in range(4)]
+_sw_f = [(cx + (i - 1.5) * pitch, cy - pitch / 2, 0) for i in range(4)]
+
+# ---------- case_bottom ----------
+_csk_h = (csk_d - thru_d) / 2
+_pin_prof = [(0, floor_t - ov), (pin_d / 2, floor_t - ov), (pin_d / 2, floor_t + pin_h - pin_ch), (pin_d / 2 - pin_ch, floor_t + pin_h), (0, floor_t + pin_h)]
+_c_y0 = nest_y0 - clip_wall
+_c_y1 = nest_y1 + clip_wall
+def blk(x0, x1, y0, y1, z0, z1) = box(x1 - x0, y1 - y0, z1 - z0, at=((x0 + x1) / 2, (y0 + y1) / 2, 0), z0=z0)
+case_bottom = outer(floor_t, 0)
+  | bevel(bottom_rim, ch)
+  | add(screw_bosses(pad_lo, floor_t - ov, pad_top - floor_t + ov))
+  | add(revolve(_pin_prof, segs=SEG), at=_slots)
+  | add(blk(pad_lo, sh_a1, nest_y0, nest_y1, floor_t - ov, board_z0))
+  | add(blk(sh_b0, nest_x1, nest_y0, nest_y1, floor_t - ov, board_z0))
+  | add(blk(pad_lo, clip_x1, _c_y0, nest_y0, floor_t - ov, clip_top))
+  | add(blk(pad_lo, clip_x1, nest_y1, _c_y1, floor_t - ov, clip_top))
+  | add(blk(clip_far, nest_x1 + ov, _c_y0, nest_y0, floor_t - ov, clip_top))
+  | add(blk(clip_far, nest_x1 + ov, nest_y1, _c_y1, floor_t - ov, clip_top))
+  | add(blk(nest_x1, nest_x1 + clip_wall, _c_y0, _c_y1, floor_t - ov, clip_top))
+  | cut(cyl(thru_d / 2, pad_top + 2, segs=SEG, z0=-1), at=_screws)
+  | cut(cone(csk_d / 2 + 0.1, thru_d / 2 - 0.1, _csk_h + 0.2, segs=SEG, z0=-0.1), at=_screws)
+  | cut(blk(-1, usb_sh_x, yc - usb_w / 2, yc + usb_w / 2, usb_sh_z, 20))
+
+# ---------- case_top: в сборке (z 2.0…16.8) ----------
+_cavity = box(X - 2 * wall, Y - 2 * wall, z_pl - floor_t + 1, at=(X / 2, Y / 2, 0), z0=floor_t - 1)
+_top_asm = outer(z_top - floor_t, floor_t)
+  | bevel(top_rim, ch)
+  | cut(_cavity)
+  | add(screw_bosses(boss_lo, screw_z0, z_pl + ov - screw_z0))
+  | add(pin_bosses(boss_lo, floor_t, z_pl + ov - floor_t))
+  | add(blk(wall - ov, X - wall + ov, rib_y0, rib_y1, rib_z0, z_pl + ov))
+  | add(cyl(post_d / 2, rib_z0 + ov - post_z0, segs=SEG, z0=post_z0, at=[(post_x, cy, 0)]))
+  | cut(box(sw_cut, sw_cut, 10, z0=z_pl - 2), at=_sw_b)
+  | cut(box(sw_cut, sw_cut, 10, z0=z_pl - 2), at=_sw_f)
+  | cut(cyl(screw_d / 2, screw_z1 - screw_z0 + 1, segs=SEG, z0=screw_z0 - 1), at=_screws)
+  | cut(chamf_dn(screw_d / 2, screw_z0, screw_ch), at=_screws)
+  | cut(cyl(slot_d / 2, slot_depth + 1, segs=SEG, z0=floor_t - 1), at=_slots)
+  | cut(chamf_dn(slot_d / 2, floor_t, slot_ch), at=_slots)
+  | cut(blk(-1, usb_x, yc - usb_w / 2, yc + usb_w / 2, floor_t - 1, usb_zt))
+
+# ---------- сцена ----------
+case_top = _top_asm | rot(0, 180, 0) | move(2 * X + gap_print, 0, z_top)
+
+# ---------- вспомогательные тела для проверок (с _ не выгружаются) ----------
+_top_up = _top_asm | move(0, 0, 0.01)
+_pins = cyl(pin_d / 2, pin_h, segs=SEG, z0=floor_t, at=_slots)
+_sw = box(sw_w, sw_w, z_pl - sw_z0, z0=sw_z0, at=_sw_b) | add(box(sw_w, sw_w, z_pl - sw_z0, z0=sw_z0, at=_sw_f))
+_sww = box(sw_w, sw_w, z_pl - wire_z0, z0=wire_z0, at=_sw_b) | add(box(sw_w, sw_w, z_pl - wire_z0, z0=wire_z0, at=_sw_f))
+_board = box(pico_l, pico_w, pico_t, at=(board_x0 + pico_l / 2, yc, 0), z0=board_z0)
+_board_hi = box(pico_l, pico_w, 0.2, at=(board_x0 + pico_l / 2, yc, 0), z0=board_z0 + 0.4)
+_pico_env = box(pico_l, pico_w, 2.5, at=(board_x0 + pico_l / 2, yc, 0), z0=board_z0)
+_plug = box(12.8, 12.0, 6.5, at=(board_x0 - 10 + 6.4, yc, 0), z0=3.35)
+
+section(case_bottom, 1.0)
+section(case_bottom, 3.5)
+section(case_bottom, 4.5)
+section(case_top, 0.75)
+section(case_top, 3.0)
+section(case_top, 8.0)
+section(case_top, 13.5)
+clearance(_top_asm, case_bottom)
+clearance(_top_up, case_bottom)
+clearance(_pins, _top_asm)
+clearance(_sw, _top_asm)
+clearance(_sw, _pico_env)
+clearance(_sw, case_bottom)
+clearance(_sww, case_bottom)
+clearance(_board, case_bottom)
+clearance(_board_hi, case_bottom)
+clearance(_board, _top_asm)
+clearance(_plug, case_bottom)
+clearance(_plug, _top_asm)

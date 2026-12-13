@@ -122,7 +122,7 @@
     <header>
       <div>
         <h1 id="pageTitle"></h1>
-        <div class="sub"><span data-i18n="updated"></span> <span id="updated">11.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
+        <div class="sub"><span data-i18n="updated"></span> <span id="updated">13.12.2026</span> · <span data-i18n="source"></span>: docs/HANDOFF.md, docs/plan.md, git log</div>
       </div>
       <div class="seg" id="filter">
         <button data-f="all" class="active" data-i18n="f_all"></button>
@@ -165,7 +165,9 @@ const PHASES = [
       text: ["The app drives colors: mic muted, stream live, etc. Design colors are already in config.json.",
              "Программа управляет цветом: микрофон выключен, идёт стрим и т.д. Цвета из дизайна уже есть в config.json."] },
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
-      text: ["1.5 mm plate, 14×14 mm cutouts, room for Pico and USB.", "Пластина 1.5 мм, вырезы 14×14 мм, место под Pico и USB."] },
+      text: ["Modelled in sculta (models/). Fits found by test prints: 14.2 mm switch cutouts in a 1.5 mm plate, 0.4 mm around the Pico, M4 countersunk screws. Three case variants are ready to print.",
+             "Модели в sculta (models/). Посадки подобраны пробной печатью: вырез 14.2 мм в пластине 1.5 мм, зазор 0.4 мм вокруг Pico, винты M4 потай. Готовы три варианта корпуса."],
+      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted", "6b три варианта корпуса: плоский, компактный, с наклоном"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0]] },
     { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
     { n: "8", title: ["Support for a simpler board", "Поддержка платы попроще"], status: "todo",
       text: ["The Pico is more than eight buttons need. Candidates: RP2040-Zero (same chip, smaller) and Pro Micro with ATmega32U4 (simpler chip, needs its own firmware build and flashing). Native USB is required.",
@@ -291,6 +293,10 @@ const HISTORY = [
   ["3b65b5e", "11.12 00:14", "Docs: app installation moved to the top of the README", "Документы: установка программы — в начале README"],
   ["131dcf4", "11.12 00:18", "Tools: /release command publishes a new installer to GitHub Releases, /checkpoint reminds about it", "Инструменты: команда /release — новый установщик в GitHub Releases, /checkpoint напоминает о выпуске"],
   ["dc8c334", "11.12 00:22", "Docs: support for a simpler board is planned (RP2040-Zero, Pro Micro)", "Документы: в планах — поддержка платы попроще (RP2040-Zero, Pro Micro)"],
+  ["e8d41cf", "11.12 10:19", "README: Pico with USB-C (edited on GitHub)", "README: Pico с USB-C (правка на GitHub)"],
+  ["8ec72bc", "12.12 20:58", "Tools: sculta for 3D (case), MCP server and skill", "Инструменты: sculta для 3D (корпус), MCP-сервер и скилл"],
+  ["d9a13c7", "12.12 21:01", "Tools: models/ folder, part sizes, model agents", "Инструменты: папка models/, размеры деталей, агенты для моделей"],
+  ["522db9d", "12.12 21:22", "3D, step 1: fit test coupons", "3D, шаг 1: тестовые образцы посадок"],
 ];
 
 const QUESTIONS = [
