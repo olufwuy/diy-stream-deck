@@ -213,7 +213,8 @@ def _run() -> int:
 
     bridge = CoreBridge()
     runner = ActionRunner(store, media, audio, obs, switch_preset=switch_preset,
-                          confirm_stream=lambda: settings.get("confirm_stream"), notify=bridge.notify.emit)
+                          confirm_stream=lambda: settings.get("confirm_stream"), notify=bridge.notify.emit,
+                          preset_device=lambda: settings.get("preset_device"))
     audio.on_mic = bridge.mic_changed.emit
     obs.on_notify = bridge.notify.emit
     media.on_notify = bridge.notify.emit
@@ -280,8 +281,8 @@ def _run() -> int:
 
     def run_button(number: int) -> None:
         """«Выполнить сейчас» — как короткое нажатие на устройстве."""
-        runner.handle(number, True)
-        QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False))
+        runner.handle(number, True, from_device=False)
+        QTimer.singleShot(RUN_NOW_HOLD_MS, lambda: runner.handle(number, False, from_device=False))
 
     buttons_page = ButtonsPage(save_config=save_buttons, run_button=run_button,
                                request_media_sessions=media.request_sessions, preset_ops=preset_ops,
@@ -347,7 +348,16 @@ def _run() -> int:
     hotkeys.preset_requested.connect(preset_by_number)
     settings_page = SettingsPage(settings, store, CONFIG_PATH, LOG_PATH, hotkeys)
     presets_page.set_hotkeys_enabled(settings.get("hotkey_presets"))
+    presets_page.set_device_enabled(settings.get("preset_device"))
+    presets_page.device_toggled.connect(lambda on: settings.set("preset_device", on))
+    # двусторонняя синхронизация: set_* не шлёт сигналов, петли нет
     settings_page.preset_hotkeys_changed.connect(presets_page.set_hotkeys_enabled)
+
+    def hotkeys_from_presets(on: bool) -> None:
+        settings_page.set_preset_hotkeys(on)
+        settings_page._on_hotkey("hotkey_presets", on)
+
+    presets_page.hotkeys_toggled.connect(hotkeys_from_presets)
     window.set_page("settings", settings_page)
     settings_page.close_to_tray_changed.connect(lambda on: setattr(window, "close_to_tray", on))
     settings_page.notifications_changed.connect(lambda on: setattr(tray, "notifications_enabled", on))

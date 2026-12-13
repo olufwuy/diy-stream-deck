@@ -21,6 +21,7 @@ DEFAULTS: dict[str, Any] = {
     "notifications": True,      # уведомления в трее
     "hotkey_open": True,        # Ctrl+Alt+D — открыть окно
     "hotkey_presets": False,    # Ctrl+Alt+1…9 — пресет по порядку
+    "preset_device": True,      # кнопка устройства с действием «Пресет» переключает пресеты
     "port": "",                 # COM-порт, выбранный вручную; "" — искать Pico по USB
     "confirm_stream": True,     # старт и стоп стрима — двойным нажатием кнопки
     "obs_host": "127.0.0.1",    # obs-websocket; "localhost" на Windows подключается на пару секунд дольше

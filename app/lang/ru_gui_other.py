@@ -157,8 +157,9 @@ RU = {
     "The preset activates itself when the right program is open":
         "Пресет включается сам, когда открыта нужная программа",
     "Ctrl+Alt+1, 2, 3… in card order.": "Ctrl+Alt+1, 2, 3… — по порядку карточек.",
-    "Enabled in Settings": "Включено в «Настройках»",
-    "Can be enabled in Settings": "Включается в «Настройках»",
+    "Always on": "Всегда включено",
+    "No button has a preset action yet - assign one on the Buttons page":
+        "Ни одной кнопке не назначено действие «Пресет» — назначьте на экране «Кнопки»",
     "config.json has an error. Fix the file and presets can be edited again.":
         "В config.json ошибка — исправьте файл, и пресеты снова можно будет менять.",
     "\"{name}\", button {number}": "«{name}» — кнопка {number}",

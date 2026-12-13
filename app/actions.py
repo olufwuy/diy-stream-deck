@@ -77,7 +77,9 @@ class ActionRunner:
     def __init__(self, store: ConfigStore, media: MediaController, audio: AudioController, obs: ObsController,
                  switch_preset: Optional[Callable[[str], None]] = None,
                  confirm_stream: Callable[[], bool] = lambda: True,
-                 notify: Optional[Callable[[str, str], None]] = None):
+                 notify: Optional[Callable[[str, str], None]] = None,
+                 preset_device: Callable[[], bool] = lambda: True):
+        self._preset_device = preset_device
         self._store = store
         self._media = media
         self._audio = audio
@@ -89,7 +91,8 @@ class ActionRunner:
         self._held: dict[int, tuple[int, ...]] = {}   # кнопка -> зажатые ею клавиши
         self.macros = MacroWorker()
 
-    def handle(self, button: int, pressed: bool) -> None:
+    def handle(self, button: int, pressed: bool, from_device: bool = True) -> None:
+        """from_device=False — «Выполнить сейчас» из программы: выключатель «Кнопкой на устройстве» не действует."""
         if not pressed:
             self._release_button(button)
             return
@@ -118,7 +121,9 @@ class ActionRunner:
             self._obs.command(action.command, action.target)
         elif isinstance(action, PresetAction):
             log.info("Кнопка %d: пресет → %s", button, action.target)
-            if self._switch_preset:
+            if from_device and not self._preset_device():
+                log.info("Кнопка %d: переключение пресетов кнопкой устройства выключено (Пресеты)", button)
+            elif self._switch_preset:
                 self._switch_preset(action.target)
         elif isinstance(action, TextAction):
             log.info("Кнопка %d: текст (%d симв.)", button, len(action.text))

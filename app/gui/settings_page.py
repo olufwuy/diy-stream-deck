@@ -297,6 +297,12 @@ class SettingsPage(QWidget):
         self._show_hotkey(self._hk_presets_row, self._presets_hint(),
                           self._hotkeys.set_presets(self._settings.get("hotkey_presets")))
 
+    def set_preset_hotkeys(self, on: bool) -> None:
+        """Выставить переключатель снаружи (с экрана «Пресеты») — без повторной записи."""
+        self._hk_presets.blockSignals(True)
+        self._hk_presets.setChecked(on)
+        self._hk_presets.blockSignals(False)
+
     def _on_hotkey(self, key: str, on: bool) -> None:
         self._settings.set(key, on)
         self.apply_hotkeys()

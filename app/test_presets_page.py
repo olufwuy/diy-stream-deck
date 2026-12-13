@@ -40,4 +40,22 @@ for names in ("abc", "a"):
             bottom = max(b.geometry().bottom() for b in card.findChildren(QPushButton))
             assert 0 <= card.height() - bottom - 1 <= 20, f"{where}, низ кнопок {bottom}"
 
+from gui.widgets import Switch  # noqa: E402
+
+# тумблеры «способов»: клик по горячим клавишам шлёт сигнал, заблокированный «Из программы» не кликается
+hk, dev = [], []
+page.hotkeys_toggled.connect(hk.append)
+page.device_toggled.connect(dev.append)
+sw = page._hotkey_way.switch
+sw.click()
+assert hk == [True] and sw.isChecked()
+page.set_hotkeys_enabled(False)   # снаружи — без сигнала
+assert hk == [True] and not sw.isChecked()
+page._device_way.switch.click()
+assert dev == [False]
+locked = page.findChildren(Switch)[0]
+assert not locked.isEnabled() and locked.toolTip() and locked.isChecked()
+locked.click()
+assert locked.isChecked() and hk == [True] and dev == [False]
+
 print("test_presets_page: OK")

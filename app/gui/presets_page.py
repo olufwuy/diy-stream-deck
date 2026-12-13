@@ -17,7 +17,7 @@ from config import BUTTON_COUNT
 from gui import icons, theme
 from gui.describe import describe
 from gui.preset_ops import PresetOps
-from gui.widgets import keep_width
+from gui.widgets import Switch, keep_width
 from i18n import tr
 
 CARD_MIN_WIDTH = 220
@@ -87,29 +87,6 @@ class MiniGrid(QWidget):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor(strip))
             p.drawRoundedRect(QRectF(rect.center().x() - 6, rect.bottom() - 7, 12, 2), 1, 1)
-        p.end()
-
-
-class Toggle(QWidget):
-    """Переключатель как в макете (здесь только показывает состояние)."""
-
-    def __init__(self, on: bool):
-        super().__init__()
-        self._on = on
-        self.setFixedSize(40, 24)
-
-    def set_on(self, on: bool) -> None:
-        self._on = on
-        self.update()
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setPen(Qt.NoPen)
-        p.setBrush(QColor(theme.ACCENT if self._on else "#33383F"))
-        p.drawRoundedRect(QRectF(0, 0, 40, 24), 12, 12)
-        p.setBrush(QColor(theme.TEXT))
-        p.drawEllipse(QRectF(19 if self._on else 3, 3, 18, 18))
         p.end()
 
 
@@ -214,7 +191,7 @@ class NewPresetCard(QPushButton):
 class WayCard(QFrame):
     """Способ переключения: название, описание, переключатель или пометка «позже»."""
 
-    def __init__(self, name: str, desc: str, on: Optional[bool], badge: str = ""):
+    def __init__(self, name: str, desc: str, on: Optional[bool], badge: str = "", locked: str = ""):
         super().__init__()
         self.setObjectName("WayCard")
         text = QVBoxLayout()
@@ -222,25 +199,42 @@ class WayCard(QFrame):
         text.addWidget(_label(name, "WayName"))
         self._desc = _label(desc, "WayDesc", wrap=True)
         text.addWidget(self._desc)
+        self._note = _label(name="Note", wrap=True)
+        self._note.hide()
+        text.addWidget(self._note)
         row = QHBoxLayout(self)
         row.setContentsMargins(14, 14, 14, 14)
         row.setSpacing(14)
         row.addLayout(text, 1)
-        self._toggle: Optional[Toggle] = None
+        self._toggle: Optional[Switch] = None
         if on is not None:
-            self._toggle = Toggle(on)
+            self._toggle = Switch(on)
+            if locked:   # всегда включён: не кликается, подсказка при наведении
+                self._toggle.setEnabled(False)
+                self._toggle.setToolTip(locked)
             row.addWidget(self._toggle, 0, Qt.AlignTop)
         if badge:
             row.addWidget(_label(badge, "PickerSoon"), 0, Qt.AlignTop)
 
-    def set_state(self, on: bool, desc: str) -> None:
+    @property
+    def switch(self) -> Optional[Switch]:
+        return self._toggle
+
+    def set_state(self, on: bool, desc: str, note: str = "") -> None:
         if self._toggle:
-            self._toggle.set_on(on)
+            self._toggle.blockSignals(True)   # выставляем снаружи — без сигнала toggled
+            self._toggle.setChecked(on)
+            self._toggle.blockSignals(False)
         self._desc.setText(desc)
+        self._desc.setVisible(bool(desc))
+        self._note.setText(note)
+        self._note.setVisible(bool(note))
 
 
 class PresetsPage(QWidget):
     edit_requested = Signal(str)    # показать кнопки пресета на экране «Кнопки»
+    hotkeys_toggled = Signal(bool)  # пользователь переключил «горячей клавишей на ПК»
+    device_toggled = Signal(bool)   # ... «кнопкой на устройстве»
 
     def __init__(self, ops: PresetOps):
         super().__init__()
@@ -302,12 +296,19 @@ class PresetsPage(QWidget):
         intro.addWidget(_label(tr("Several ways can be enabled at once"), "Caption"))
         pl.addLayout(intro)
         pl.addWidget(WayCard(tr("From the app and tray"),
-                             tr("Always available: the tabs in Buttons, Activate here and the tray menu"), True))
+                             tr("Always available: the tabs in Buttons, Activate here and the tray menu"), True,
+                             locked=tr("Always on")))
         self._device_way = WayCard(tr("With a device button"), "", False)
         pl.addWidget(self._device_way)
+        self._device_way.switch.toggled.connect(self.device_toggled)
+        self._has_preset_buttons = False
+        self._device_desc = ""
+        self._device_on = True
         self._hotkey_way = WayCard(tr("With a hotkey on the PC"), "", False)
         pl.addWidget(self._hotkey_way)
+        self._hotkey_way.switch.toggled.connect(self.hotkeys_toggled)
         self.set_hotkeys_enabled(False)
+        self.set_device_enabled(True)
         pl.addWidget(WayCard(tr("By active program"),
                              tr("The preset activates itself when the right program is open"), None, tr("later")))
         pl.addStretch()
@@ -333,8 +334,15 @@ class PresetsPage(QWidget):
         layout.addLayout(body, 1)
 
     def set_hotkeys_enabled(self, enabled: bool) -> None:
-        self._hotkey_way.set_state(enabled, tr("Ctrl+Alt+1, 2, 3… in card order.") + " " +
-                                   (tr("Enabled in Settings") if enabled else tr("Can be enabled in Settings")))
+        self._hotkey_way.set_state(enabled, tr("Ctrl+Alt+1, 2, 3… in card order."))
+
+    def set_device_enabled(self, enabled: bool) -> None:
+        self._device_on = enabled
+        self._refresh_device()
+
+    def _refresh_device(self) -> None:
+        note = "" if self._has_preset_buttons else tr("No button has a preset action yet - assign one on the Buttons page")
+        self._device_way.set_state(self._device_on, self._device_desc, note)
 
     # --- данные ---
 
@@ -346,17 +354,15 @@ class PresetsPage(QWidget):
                              if error else "")
         self._banner.setVisible(bool(error))
 
-        # «Кнопкой на устройстве»: включено, если хоть одной кнопке назначено переключение пресета
+        # «Кнопкой на устройстве»: какие кнопки переключают пресеты
         found = [(pid, number) for pid, buttons in data.get("presets", {}).items()
                  for number, button in buttons.items()
                  if isinstance(button, dict) and button.get("action") == "preset"]
-        if found:
-            where = ", ".join(tr("\"{name}\", button {number}", name=presets.title(data, pid), number=number) for pid, number in found[:3])
-            more = tr(" and {count} more", count=len(found) - 3) if len(found) > 3 else ""
-            self._device_way.set_state(True, tr("Assigned: {where}{more}", where=where, more=more))
-        else:
-            self._device_way.set_state(False, tr("Give a button the \"Next preset\" or \"Switch to preset\" action "
-                                                 "(System section)"))
+        self._has_preset_buttons = bool(found)
+        where = ", ".join(tr("\"{name}\", button {number}", name=presets.title(data, pid), number=number) for pid, number in found[:3])
+        more = tr(" and {count} more", count=len(found) - 3) if len(found) > 3 else ""
+        self._device_desc = tr("Assigned: {where}{more}", where=where, more=more) if found else ""
+        self._refresh_device()
 
         for card in self._cards:
             card.hide()
