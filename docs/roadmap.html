@@ -208,6 +208,8 @@ const PHASES = [
       text: ["The hotkey toggle is shared with Settings; the device-button toggle can turn off preset switching from the board; the app/tray one is always on.", "Тумблер горячих клавиш общий с «Настройками»; «Кнопкой на устройстве» отключает переключение пресетов с платы; «Из программы и трея» всегда включён."] },
     { n: "24", title: ["Press indicator on/off", "Индикатор нажатия вкл/выкл"], status: "done", commit: "57eebc2", date: "14.12",
       text: ["Firmware command L1/L0 turns the board LED that lights up on a button press on or off, stored in EEPROM; a switch in the Backlight card on the Device page.", "Команда L1/L0 в прошивке включает и выключает светодиод платы, загорающийся при нажатии, хранится в EEPROM; тумблер в карточке «Подсветка» в «Устройстве»."] },
+    { n: "27", title: ["Drag tiles to swap buttons", "Перетаскивание плиток: кнопки меняются местами"], status: "done", date: "14.12",
+      text: ["Drag a tile in Buttons onto another and the two buttons swap. The tile lifts with a shadow and follows the cursor; Esc cancels.", "Плитку в «Кнопках» можно перетащить на другую — кнопки меняются местами. Плитка поднимается с тенью и идёт за курсором; Esc отменяет."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
     { n: "8a", title: ["Audio: mic mute, per-app volume", "Звук: мьют микрофона, громкость приложений"], status: "done", commit: "a7c9e73", date: "01.12" },
@@ -249,8 +251,10 @@ const PHASES = [
       text: ["Cards keep the right height when the window is stretched across two monitors and back; card width is capped.", "Карточки держат правильную высоту, когда окно растянули на два монитора и обратно; ширина карточки ограничена."] },
     { n: "22a", title: ["Window no longer jumps when a scrollbar appears", "Окно не «прыгает», когда появляется полоса прокрутки"], status: "done", commit: "94a104d", date: "14.12",
       text: ["Space for the scrollbar is always reserved, so cards keep their width when a section grows or shrinks.", "Место под полосу прокрутки зарезервировано всегда: карточки не меняют ширину, когда раздел растёт или сжимается."] },
-    { n: "22c", title: ["Buttons preview no longer jumps when switching presets", "Превью «Кнопок» не прыгает при переключении пресетов"], status: "done", date: "14.12",
+    { n: "22c", title: ["Buttons preview no longer jumps when switching presets", "Превью «Кнопок» не прыгает при переключении пресетов"], status: "done", commit: "332bfbe", date: "14.12",
       text: ["The caption above the tiles keeps its height; Enable this preset is a small button on the same line as the caption.", "Подпись над плитками держит высоту; «Включить этот пресет» — небольшая кнопка на одной линии с подписью."] },
+    { n: "22d", title: ["Long preset names no longer break Buttons", "Длинные названия пресетов не ломают «Кнопки»"], status: "done", date: "14.12",
+      text: ["Names are limited to 24 characters, older ones are shortened with an ellipsis. The caption is just the preset name; the Enable button stays visible but disabled on the active preset.", "Название — до 24 символов, старые длинные обрезаются с «…». В подписи только название пресета; кнопка «Включить» у активного пресета видна, но неактивна."] },
   ]},
 ];
 
@@ -318,6 +322,7 @@ const HISTORY = [
   ["57eebc2", "14.12 20:28", "GUI, step 24: press indicator on/off — L1/L0 firmware command, switch on the Device page", "GUI, шаг 24: индикатор нажатия вкл/выкл — команда L1/L0 в прошивке, тумблер в «Устройстве»"],
   ["3db9dc0", "14.12 20:33", "Release 0.1.2: press indicator on/off, firmware rebuilt", "Выпуск 0.1.2: индикатор нажатия вкл/выкл, прошивка пересобрана"],
   ["7bc55aa", "14.12 22:21", "Integrations, step 25: OBS show/hide a source in the current scene", "Интеграции, шаг 25: OBS — показать/скрыть источник в текущей сцене"],
+  ["332bfbe", "14.12 22:36", "GUI, step 22c: Buttons preview no longer jumps when switching presets, Enable this preset is a button", "GUI, шаг 22c: превью «Кнопок» не прыгает при переключении пресетов, «Включить этот пресет» — кнопка"],
 ];
 
 const QUESTIONS = [

@@ -8,9 +8,9 @@
 
 from typing import Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, QSize, Qt, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from config import BUTTON_COUNT
 from gui import icons, theme
@@ -29,9 +29,17 @@ TILE_HOVER = "#1E2126"
 TILE_PRESSED = "#262A31"
 BADGE_BORDER = "#33383F"
 
+# Перенос плитки — в стиле переноса шагов макроса (macros_page): та же кривая, «посадка» 150 мс и тень.
+LIFT_MS = 120        # подъём плитки под курсор; 0 — без анимации
+SETTLE_MS = 150      # посадка в цель / возврат на место; 0 — без анимации
+LIFT_SCALE = 1.05
+SHADOW_BLUR = 24
+SHADOW_DY = 6
+
 
 class DeviceGrid(QWidget):
     selected = Signal(int)   # номер выбранной кнопки 1..8
+    swapped = Signal(int, int)   # перетащили плитку: откуда → куда (1..8)
 
     def __init__(self):
         super().__init__()
@@ -39,14 +47,53 @@ class DeviceGrid(QWidget):
         policy.setHeightForWidth(True)
         self.setSizePolicy(policy)
         self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.ClickFocus)   # иначе setFocus при переносе не ловит Esc
+        self.swap_enabled = True             # False — плитки не перетаскиваются (нет пресета, ошибка конфига)
         self._views = [ButtonView(n, assigned=False) for n in range(1, BUTTON_COUNT + 1)]
         self._selected = 1
         self._pressed: set[int] = set()
         self._hover: Optional[int] = None
+        self._press_pos: Optional[QPointF] = None   # где нажали левой кнопкой на плитке
+        self._drag_from: Optional[int] = None
+        self._dragging = False
+        self._cursor = QPointF()
+        self._grab = QPointF()         # смещение точки захвата от левого верхнего угла плитки
+        self._lift = 0.0               # 0..1: насколько плитка поднята
+        self._lift_anim = self._make_anim(self._set_lift)
+        # «полёт» после отпускания: [(слот, откуда QRectF, куда слот, масштаб от, подъём от)], прогресс 0..1
+        self._fly: list[tuple[int, QRectF, int, float, float]] = []
+        self._fly_t = 1.0
+        self._fly_anim = self._make_anim(self._set_fly_t)
         self._pixmaps: dict[tuple[str, str, int], QPixmap] = {}
         self._label_font = theme.ui_font(12)
         self._badge_font = theme.ui_font(9)
         self._badge_font.setFamilies(theme.MONO_FAMILIES)
+
+    def _make_anim(self, setter) -> QVariantAnimation:
+        anim = QVariantAnimation(self)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.valueChanged.connect(setter)
+        return anim
+
+    def _run(self, anim: QVariantAnimation, ms: int, start: float, end: float, setter) -> None:
+        anim.stop()
+        if ms <= 0 or not self.isVisible():
+            setter(end)
+            return
+        anim.setDuration(ms)
+        anim.setStartValue(start)
+        anim.setEndValue(end)
+        anim.start()
+
+    def _set_lift(self, value) -> None:
+        self._lift = float(value)
+        self.update()
+
+    def _set_fly_t(self, value) -> None:
+        self._fly_t = float(value)
+        if self._fly_t >= 1.0:
+            self._fly = []
+        self.update()
 
     # --- данные ---
 
@@ -107,11 +154,52 @@ class DeviceGrid(QWidget):
 
     # --- мышь ---
 
+    def _lifted_rect(self) -> QRectF:
+        base = self._tile_rects()[self._drag_from - 1]
+        return QRectF(self._cursor - self._grab, base.size())
+
+    def _end_drag(self, swap_to: Optional[int] = None) -> None:
+        """Конец переноса. swap_to — цель: поднятая плитка садится в неё, а цель летит в гнездо; иначе — возврат.
+
+        Вызывающий эмитит swapped сразу после: к первой отрисовке views уже новые, поэтому после обмена
+        в слоте цели лежит содержимое поднятой плитки, а в слоте источника — содержимое цели."""
+        if self._dragging:
+            self.setCursor(Qt.PointingHandCursor if self._hover else Qt.ArrowCursor)
+            source, rect = self._drag_from, self._lifted_rect()
+            scale = 1 + (LIFT_SCALE - 1) * self._lift
+            if swap_to:
+                rects = self._tile_rects()
+                self._fly = [(swap_to, rect, swap_to, scale, self._lift),
+                             (source, rects[swap_to - 1], source, 1.0, 0.0)]
+            else:
+                self._fly = [(source, rect, source, scale, self._lift)]
+            self._run(self._fly_anim, SETTLE_MS, 0.0, 1.0, self._set_fly_t)
+        self._lift_anim.stop()
+        self._lift = 0.0
+        self._press_pos = self._drag_from = None
+        self._dragging = False
+        self.update()
+
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if self.swap_enabled and self._drag_from and not self._dragging and self._press_pos is not None and \
+                (event.position() - self._press_pos).manhattanLength() > QApplication.startDragDistance():
+            self._dragging = True
+            self._fly, self._fly_t = [], 1.0
+            self._fly_anim.stop()
+            rect = self._tile_rects()[self._drag_from - 1]
+            self._grab = self._press_pos - rect.topLeft()
+            self._cursor = event.position()
+            self.setFocus()   # чтобы поймать Esc
+            self.setCursor(Qt.ClosedHandCursor)
+            self._run(self._lift_anim, LIFT_MS, 0.0, 1.0, self._set_lift)
+        self._cursor = event.position()
+        if self._dragging:
+            self.update()
         hover = self._tile_at(event.position())
         if hover != self._hover:
             self._hover = hover
-            self.setCursor(Qt.PointingHandCursor if hover else Qt.ArrowCursor)
+            if not self._dragging:
+                self.setCursor(Qt.PointingHandCursor if hover else Qt.ArrowCursor)
             self.update()
 
     def leaveEvent(self, event) -> None:
@@ -121,8 +209,29 @@ class DeviceGrid(QWidget):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         number = self._tile_at(event.position())
         if event.button() == Qt.LeftButton and number:
+            self._press_pos, self._drag_from = event.position(), number
             self.set_selected(number)
             self.selected.emit(number)
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        if event.button() != Qt.LeftButton:   # правая/средняя во время перетаскивания левой — не бросаем
+            return
+        source, target = self._drag_from, self._tile_at(event.position())
+        was_dragging = self._dragging
+        swap = bool(was_dragging and source and target and target != source)
+        self._end_drag(target if swap else None)
+        if swap:
+            self.swapped.emit(source, target)
+
+    def keyPressEvent(self, event) -> None:
+        if event.key() == Qt.Key_Escape and self._dragging:
+            self._end_drag()
+        else:
+            super().keyPressEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        self._end_drag()
+        super().focusOutEvent(event)
 
     # --- рисование ---
 
@@ -144,14 +253,51 @@ class DeviceGrid(QWidget):
         p.setBrush(QColor(HANDLE))
         p.drawRoundedRect(QRectF(frame.center().x() - 20, frame.top() + PAD_TOP, 40, HANDLE_H), 3, 3)
 
-        for view, rect in zip(self._views, self._tile_rects()):
-            self._paint_tile(p, view, rect)
+        rects = self._tile_rects()
+        flying = {slot for slot, *_ in self._fly}
+        if self._dragging:
+            flying.add(self._drag_from)
+        for view, rect in zip(self._views, rects):
+            if view.number in flying:
+                self._paint_socket(p, rect)
+            else:
+                self._paint_tile(p, view, rect)
+        if self._dragging:   # поднятая плитка под курсором
+            self._paint_lifted(p, self._views[self._drag_from - 1], self._lifted_rect(),
+                               1 + (LIFT_SCALE - 1) * self._lift, self._lift)
+        for slot, start, dest, scale, lift in self._fly:
+            t = self._fly_t
+            end = rects[dest - 1]
+            rect = QRectF(start.topLeft() + (end.topLeft() - start.topLeft()) * t, end.size())
+            self._paint_lifted(p, self._views[slot - 1], rect, scale + (1 - scale) * t, lift * (1 - t))
         p.end()
 
-    def _paint_tile(self, p: QPainter, view: ButtonView, rect: QRectF) -> None:
-        pressed = view.number in self._pressed
-        hover = view.number == self._hover
+    def _paint_socket(self, p: QPainter, rect: QRectF) -> None:
+        p.setPen(QPen(QColor(theme.ACCENT), 1, Qt.DashLine))
+        p.setBrush(Qt.NoBrush)
+        p.drawRoundedRect(rect, 14, 14)
 
+    def _paint_lifted(self, p: QPainter, view: ButtonView, rect: QRectF, scale: float, lift: float) -> None:
+        p.save()
+        center = rect.center()
+        p.translate(center)
+        p.scale(scale, scale)
+        p.translate(-center)
+        shadow = QColor(theme.DRAG_SHADOW)   # мягкая тень слоями: чем выше подъём, тем она заметнее
+        alpha, layers = shadow.alphaF(), 6
+        p.setPen(Qt.NoPen)
+        for i in range(layers):
+            grow = SHADOW_BLUR / 2 * (i + 1) / layers
+            shadow.setAlphaF(alpha * lift * 0.5 / layers)
+            p.setBrush(shadow)
+            p.drawRoundedRect(rect.adjusted(-grow, -grow, grow, grow).translated(0, SHADOW_DY * lift), 14 + grow, 14 + grow)
+        self._paint_tile(p, view, rect, flying=True)
+        p.restore()
+
+    def _paint_tile(self, p: QPainter, view: ButtonView, rect: QRectF, flying: bool = False) -> None:
+        pressed = view.number in self._pressed
+        hover = view.number == self._hover and not flying
+        drag_target = self._dragging and hover and view.number != self._drag_from
         background = TILE_PRESSED if pressed else TILE_HOVER if hover else theme.BG_FIELD
         # Нажатая кнопка — светлее фон и рамка цвета подсветки (без свечения вокруг).
         # Без цвета — нейтральная светлая рамка, чтобы не путать с обводкой выбранной плитки (акцент).
@@ -160,7 +306,7 @@ class DeviceGrid(QWidget):
         p.setBrush(QColor(background))
         p.drawRoundedRect(rect, 14, 14)
 
-        if view.number == self._selected:
+        if (view.number == self._selected and not flying) or drag_target:
             p.setPen(QPen(QColor(theme.ACCENT), 2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(-4, -4, 4, 4), 17, 17)

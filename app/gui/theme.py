@@ -340,7 +340,7 @@ QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-ra
     color: {TEXT}; font-size: 12px;
 }}
 #SmallButton:hover:enabled {{ background: {BG_SELECTED}; }}
-#SmallButton:disabled {{ color: {TEXT_3}; }}
+#SmallButton:disabled {{ color: {TEXT_3}; border-color: {BORDER}; }}
 #PrimaryButton {{
     min-height: 38px; max-height: 38px;
     padding: 0 18px;

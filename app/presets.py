@@ -32,9 +32,14 @@ def _meta(data: dict, preset_id: str) -> dict:
     return {}
 
 
-def title(data: dict, preset_id: str) -> str:
+PRESET_NAME_MAX = 24   # длина названия при вводе; более длинное (старый конфиг) показывается с «…»
+
+
+def title(data: dict, preset_id: str, full: bool = False) -> str:
+    """Имя для показа, обрезанное до PRESET_NAME_MAX с «…» (full=True — как в конфиге)."""
     value = _meta(data, preset_id).get("title")
-    return value.strip() if isinstance(value, str) and value.strip() else preset_id
+    name = value.strip() if isinstance(value, str) and value.strip() else preset_id
+    return name if full or len(name) <= PRESET_NAME_MAX else name[:PRESET_NAME_MAX - 1] + "…"
 
 
 def color(data: dict, preset_id: str) -> Optional[str]:

@@ -275,9 +275,9 @@ def macro_title(data: Optional[dict], macro_id: str) -> str:
     return title.strip() if isinstance(title, str) and title.strip() else macro_id
 
 
-def preset_title(data: dict, preset_id: str) -> str:
-    """Имя пресета для показа: preset_meta[id].title или сам id."""
-    return presets.title(data, preset_id)
+def preset_title(data: dict, preset_id: str, full: bool = False) -> str:
+    """Имя пресета для показа: preset_meta[id].title или сам id, обрезанное (см. presets.title)."""
+    return presets.title(data, preset_id, full)
 
 
 def preset_color(data: dict, preset_id: str) -> Optional[str]:

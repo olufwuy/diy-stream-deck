@@ -81,8 +81,8 @@ RU = {
     "File": "Файл",
     "Enable this preset": "Включить этот пресет",
     "Make the preset active on the device": "Сделать пресет активным на устройстве",
-    "Click a tile to configure it · presses on the device light up the tile":
-        "Нажмите плитку, чтобы настроить · нажатия на устройстве подсвечивают плитку",
+    "Click a tile to configure it · drag to swap buttons · presses on the device light up the tile":
+        "Нажмите плитку, чтобы настроить · перетащите, чтобы поменять местами · нажатия на устройстве подсвечивают плитку",
     "config.json has an error - fix the file and editing will work here again. The buttons keep working with the previous version.":
         "В config.json ошибка — исправьте файл, и здесь снова можно будет редактировать. "
         "Кнопки пока работают по прежней версии.",
@@ -103,7 +103,6 @@ RU = {
     "Press...": "Нажмите…",
     "Buttons": "Кнопки",
     "Saved to config.json": "Сохранено в config.json",
-    'Preset "{name}" · {assigned} of {total} assigned': "Пресет «{name}» · назначено {assigned} из {total}",
     "Config not loaded": "Конфиг не загружен",
     "New preset": "Новый пресет",
     "Not active ·": "Не активен ·",
@@ -121,9 +120,10 @@ RU = {
     "Running from config.json": "Работает по config.json",
     "Not saved: invalid setting": "Не сохранено: ошибка в настройке",
     "Could not write config.json": "Не удалось записать config.json",
-    "Active on the device": "Активен на устройстве",
+    "Active ·": "Активен ·",
+    "This preset is already active on the device": "Этот пресет уже активен на устройстве",
     "Show the preset buttons (the device does not switch)": "Показать кнопки пресета (устройство не переключается)",
-    "Active · no connection to the device": "Активен · нет связи с устройством",
+    "Active · no connection ·": "Активен · нет связи ·",
     "Could not get the list - see the log": "Не удалось получить список — см. лог",
     # action_catalog
     "action {action_id!r} cannot be assigned yet": "действие {action_id!r} пока нельзя назначить",

@@ -1045,9 +1045,6 @@ class ButtonsPage(QWidget):
         self._activate_link.clicked.connect(self._activate_viewed)
         cap.addWidget(self._preset_caption, 1)
         cap.addWidget(self._device_caption, 0, Qt.AlignTop)
-        sp = self._activate_link.sizePolicy()   # место под ссылку держим и когда она скрыта: иначе превью прыгает
-        sp.setRetainSizeWhenHidden(True)
-        self._activate_link.setSizePolicy(sp)
         self._caption_box = caption
         self._preset_caption.setAlignment(Qt.AlignLeft | Qt.AlignTop)
         self._device_caption.ensurePolished()
@@ -1059,7 +1056,7 @@ class ButtonsPage(QWidget):
         self._caption_top = max(0, (row_h - self._preset_caption.fontMetrics().height()) // 2)
         self._preset_caption.setContentsMargins(0, self._caption_top, 0, 0)
         widest = 0
-        for text in (tr("Active on the device"), tr("Active · no connection to the device"), tr("Not active ·")):
+        for text in (tr("Active ·"), tr("Active · no connection ·"), tr("Not active ·")):
             self._device_caption.setText(text)
             widest = max(widest, self._device_caption.sizeHint().width())
         self._side_width = widest + self._activate_link.sizeHint().width() + 2 * cap.spacing()   # справа от подписи слева
@@ -1068,7 +1065,8 @@ class ButtonsPage(QWidget):
 
         self.grid = DeviceGrid()
         self.grid.selected.connect(self._select)
-        hint = _label(tr("Click a tile to configure it · presses on the device light up the tile"), "Hint",
+        self.grid.swapped.connect(self._swap)
+        hint = _label(tr("Click a tile to configure it · drag to swap buttons · presses on the device light up the tile"), "Hint",
                       wrap=True)
 
         section = QVBoxLayout()
@@ -1213,8 +1211,7 @@ class ButtonsPage(QWidget):
     def _reserve_caption_height(self) -> None:
         """Подпись слева занимает высоту самого длинного названия при самой узкой ширине, чтобы превью не прыгало."""
         lbl = self._preset_caption
-        template = tr("Preset \"{name}\" · {assigned} of {total} assigned",
-                      name="\0", assigned=BUTTON_COUNT, total=BUTTON_COUNT)
+        template = tr("Preset \"{name}\"", name="\0")
         presets = self._data.get("presets") if isinstance(self._data.get("presets"), dict) else {}
         width = max(1, self._caption_box.width() - self._side_width)
         h = max([lbl.fontMetrics().boundingRect(0, 0, width, 10000, Qt.TextWordWrap,
@@ -1363,18 +1360,17 @@ class ButtonsPage(QWidget):
         buttons = presets.get(self._active, {}) if self._active else {}
         self._views = [describe(n, buttons.get(str(n)), self._data) for n in range(1, BUTTON_COUNT + 1)]
         self.grid.set_views(self._views)
+        self.grid.swap_enabled = bool(self._active) and not self._error
         self.inspector.show_button(self._views[self._selected - 1])
         if self._active:
-            assigned = sum(v.assigned for v in self._views)
-            self._preset_caption.setText(tr("Preset \"{name}\" · {assigned} of {total} assigned",
-                                            name=preset_title(self._data, self._active),
-                                            assigned=assigned, total=BUTTON_COUNT))
+            self._preset_caption.setText(tr("Preset \"{name}\"", name=preset_title(self._data, self._active)))
         else:
             self._preset_caption.setText(tr("Config not loaded"))
 
     def _rebuild_tabs(self, presets: dict) -> None:
         _clear(self._tabs)
         for preset_id in presets:
+            full = preset_title(self._data, preset_id, True)
             tab = QPushButton(preset_title(self._data, preset_id))
             tab.setObjectName("Tab")
             tab.setCursor(Qt.PointingHandCursor)
@@ -1382,9 +1378,8 @@ class ButtonsPage(QWidget):
             if preset_id == self._device_active:   # точка цвета пресета — включён на устройстве
                 tab.setIcon(_dot(preset_color(self._data, preset_id) or theme.ACCENT))
                 tab.setIconSize(QSize(6, 6))
-                tab.setToolTip(tr("Active on the device"))
-            else:
-                tab.setToolTip(tr("Show the preset buttons (the device does not switch)"))
+            tip = tr("Show the preset buttons (the device does not switch)")
+            tab.setToolTip(full + "\n" + tip if full != tab.text() else tip)
             tab.clicked.connect(lambda _=False, pid=preset_id: self.view_preset(pid))
             self._tabs.addWidget(tab)
         if self._ops is not None:
@@ -1403,12 +1398,12 @@ class ButtonsPage(QWidget):
         """Подпись справа над превью и доступность «Выполнить сейчас» / «Включить»."""
         on_device = self._active is not None and self._active == self._device_active
         if on_device:
-            self._device_caption.setText(tr("Active on the device") if self._connected
-                                         else tr("Active · no connection to the device"))
+            self._device_caption.setText(tr("Active ·") if self._connected else tr("Active · no connection ·"))
         else:
             self._device_caption.setText(tr("Not active ·"))
-        self._activate_link.setVisible(not on_device and self._active is not None)
-        self._activate_link.setEnabled(not self._error)
+        self._activate_link.setEnabled(not on_device and self._active is not None and not self._error)
+        self._activate_link.setToolTip(tr("This preset is already active on the device") if on_device
+                                       else tr("Make the preset active on the device"))
         self.inspector.set_run_allowed(
             on_device,
             tr("Like a press on the device. Keys go to the active window - right now that is the "
@@ -1426,6 +1421,24 @@ class ButtonsPage(QWidget):
             new_id = self._ops.create(self)
             if new_id:
                 self.view_preset(new_id)
+
+    def _swap(self, a: int, b: int) -> None:
+        """Поменять кнопки a и b местами в просматриваемом пресете (нет ключа = пустая кнопка)."""
+        if not self._active or self._error:
+            return
+        self.flush()
+
+        def mutate(preset: dict) -> None:
+            ka, kb = str(a), str(b)
+            va, vb = preset.pop(ka, None), preset.pop(kb, None)
+            if va is not None:
+                preset[kb] = va
+            if vb is not None:
+                preset[ka] = vb
+
+        self._edit_preset(mutate)
+        self.grid.set_selected(b)
+        self._select(b)
 
     def _select(self, number: int) -> None:
         self.flush()

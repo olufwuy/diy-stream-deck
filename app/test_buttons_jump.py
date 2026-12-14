@@ -70,4 +70,37 @@ assert link.isVisible(), "кнопка «Включить этот пресет�
 assert abs(vcenter(dev) - vcenter(link)) <= 1, "«Не активен» и кнопка на разной высоте"
 first = pc.mapTo(page, pc.rect().topLeft()).y() + pc.contentsMargins().top() + pc.fontMetrics().height() // 2
 assert abs(first - vcenter(link)) <= 2, "первая строка левой подписи не на линии с кнопкой"
+# длинное название (200 символов): раскладка не раздувается, вкладка обрезана с «…»
+import presets  # noqa: E402
+from gui.preset_ops import PresetDialog  # noqa: E402
+
+page.resize(1280, 900)
+base = {"active_preset": "a", "presets": {"a": {}, "b": {}}, "preset_meta": {"a": {"title": "A"}, "b": {"title": "B"}}}
+page.set_config(base, None)
+settle()
+short = (page.grid.width(), page.width())
+page.set_config({**base, "preset_meta": {"a": {"title": "Я" * 200}, "b": {"title": "B"}}}, None)
+settle()
+assert (page.grid.width(), page.width()) == short, "длинное название раздувает раскладку"
+tab = page._tabs.itemAt(0).widget()
+assert tab.text().endswith("…") and len(tab.text()) == presets.PRESET_NAME_MAX, tab.text()
+assert "Я" * 200 in tab.toolTip()
+assert page._preset_caption.text().count("Я") < 30
+assert PresetDialog(page, "t", "", "#8EA6FF", "ok")._name.maxLength() == presets.PRESET_NAME_MAX
+# кнопка «Включить»: у активного видна, но неактивна; у неактивного доступна
+page.set_config(base, None)
+page.view_preset("a")
+settle()
+assert page._activate_link.isVisible() and not page._activate_link.isEnabled()
+page.view_preset("b")
+settle()
+assert page._activate_link.isVisible() and page._activate_link.isEnabled()
+# edit без смены имени не обрезает старое длинное имя
+from gui.preset_ops import PresetOps  # noqa: E402
+
+store = {"presets": {"a": {}}, "preset_meta": {"a": {"title": "N" * 40, "color": "#8EA6FF"}}}
+ops = PresetOps(lambda fn: fn(store), lambda: store)
+PresetDialog.exec = lambda self: (self._submit(), 1)[1]
+assert ops.edit(page, "a")
+assert store["preset_meta"]["a"]["title"] == "N" * 40, store
 print("test_buttons_jump: OK")

@@ -49,6 +49,8 @@ class PresetDialog(ModalOverlay):
         head.addWidget(close)
 
         self._name = QLineEdit(name)
+        self._name.setMaxLength(presets.PRESET_NAME_MAX)
+        self.shown = self._name.text().strip()   # что реально оказалось в поле (длинное имя обрезано)
         self._name.setPlaceholderText(tr("For example, Stream"))
         self._name.selectAll()
         self._name.textChanged.connect(self._update_ok)
@@ -159,7 +161,7 @@ class PresetOps(QObject):
 
     def duplicate(self, preset_id: str, parent: Optional[QWidget] = None) -> Optional[str]:
         data = self._get_data()
-        name = tr("{name} (copy)", name=presets.title(data, preset_id))
+        name = tr("{name} (copy)", name=presets.title(data, preset_id, True))
         return self._create(name, presets.color(data, preset_id), preset_id, parent)
 
     # --- с окнами ---
@@ -175,18 +177,20 @@ class PresetOps(QObject):
 
     def edit(self, parent: QWidget, preset_id: str) -> bool:
         data = self._get_data()
-        name = presets.title(data, preset_id)
+        full = presets.title(data, preset_id, True)
+        name = full
         dialog = PresetDialog(parent, tr("Preset \"{name}\"", name=name), name,
                               presets.color(data, preset_id) or theme.ACCENT, tr("Save"))
         if not dialog.exec():
             return False
-        return self._apply(lambda d: presets.update_meta(d, preset_id, dialog.name, dialog.color), parent)
+        new_name = full if dialog.name == dialog.shown else dialog.name   # имя не трогали - не обрезаем старое
+        return self._apply(lambda d: presets.update_meta(d, preset_id, new_name, dialog.color), parent)
 
     def delete(self, parent: QWidget, preset_id: str) -> bool:
         data = self._get_data()
         if len(presets.ids(data)) < 2:
             return False
-        name = presets.title(data, preset_id)
+        name = presets.title(data, preset_id, True)
         count = len(data["presets"].get(preset_id, {}))
         text = tr("Delete preset \"{name}\"?", name=name)
         if count:
