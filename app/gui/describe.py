@@ -54,10 +54,11 @@ def obs_command_titles() -> dict[str, str]:
         "record": tr("Start / stop recording"),
         "scene": tr("Switch scene"),
         "source_mute": tr("Mute source"),
+        "source_visible": tr("Show/hide source"),
     }
 
 
-_OBS_ICONS = {"stream": "broadcast", "record": "record", "scene": "layers", "source_mute": "mic_off"}
+_OBS_ICONS = {"stream": "broadcast", "record": "record", "scene": "layers", "source_mute": "mic_off", "source_visible": "record"}
 
 # Системные медиаклавиши из keys.py — у них своя иконка и категория.
 _MEDIA_KEY_ICONS = {

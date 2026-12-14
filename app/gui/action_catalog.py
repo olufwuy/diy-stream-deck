@@ -26,7 +26,7 @@ DEFAULT_MEDIA_APP = "spotify"
 
 def obs_default_targets() -> dict[str, str]:
     """Имя по умолчанию; настоящее выбирают из списка OBS."""
-    return {"scene": tr("Scene"), "source_mute": "Mic/Aux"}
+    return {"scene": tr("Scene"), "source_mute": "Mic/Aux", "source_visible": tr("Source")}
 
 
 def media_keys() -> list[tuple[str, str]]:
@@ -90,6 +90,7 @@ def categories() -> tuple[Category, ...]:
             ActionSpec("obs_record", tr("Start / stop recording")),
             ActionSpec("obs_scene", tr("Switch scene"), tr("Pick from the OBS scenes")),
             ActionSpec("obs_source_mute", tr("Mute source"), tr("Microphone, desktop audio...")),
+            ActionSpec("obs_source_visible", tr("Show/hide source"), tr("Camera, window capture, game capture...")),
         )),
         Category("discord", tr("Discord"), tr("Via hotkeys assigned in Discord itself"), (
             ActionSpec("discord_mute", tr("Mute microphone"), tr("Hotkey from the Discord settings"), key=True),

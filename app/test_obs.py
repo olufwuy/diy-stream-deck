@@ -94,6 +94,42 @@ def test_client() -> None:
     server.close()
 
 
+class _SceneObs:
+    """Фейковый Obs: сцена "S" с источниками снизу вверх cam, game."""
+
+    def __init__(self, enabled=True):
+        self.enabled, self.calls = enabled, []
+
+    def request(self, kind, **data):
+        self.calls.append((kind, data))
+        if kind == "GetCurrentProgramScene":
+            return {"currentProgramSceneName": "S"}
+        if kind == "GetSceneItemList":
+            return {"sceneItems": [{"sourceName": "cam"}, {"sourceName": "game"}]}
+        if kind == "GetSceneItemId":
+            if data["sourceName"] != "cam":
+                raise obs.ObsError("No scene items were found")
+            return {"sceneItemId": 7}
+        if kind == "GetSceneItemEnabled":
+            return {"sceneItemEnabled": self.enabled}
+        return {}
+
+
+def test_source_visible() -> None:
+    for enabled, text in ((True, "cam: скрыт"), (False, "cam: показан")):
+        fake = _SceneObs(enabled)
+        assert obs.run_command(fake, "source_visible", "cam") == text
+        assert fake.calls[-1] == ("SetSceneItemEnabled", {"sceneName": "S", "sceneItemId": 7,
+                                                          "sceneItemEnabled": not enabled})
+    try:
+        obs.run_command(_SceneObs(), "source_visible", "нет")
+    except obs.ObsError as exc:
+        assert str(exc) == "«нет» нет в текущей сцене «S»", exc
+    else:
+        raise AssertionError("источник не из сцены не замечен")
+    assert obs.scene_sources(_SceneObs()) == ["game", "cam"]
+
+
 def test_stream_confirm() -> None:
     calls, asks, confirm = [], [], [True]
 
@@ -127,5 +163,6 @@ def test_stream_confirm() -> None:
 
 if __name__ == "__main__":
     test_client()
+    test_source_visible()
     test_stream_confirm()
     print("OK")

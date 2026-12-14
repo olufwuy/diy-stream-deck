@@ -78,6 +78,7 @@ def obs_fields() -> dict[str, tuple[str, str]]:
     return {
         "scene": (tr("Scene"), tr("The scene name exactly as in OBS - easier to pick from the list.")),
         "source_mute": (tr("Audio source"), tr("The source name exactly as in OBS - easier to pick from the list.")),
+        "source_visible": (tr("Source"), tr("The source name exactly as in OBS, from the current scene - easier to pick from the list.")),
     }
 
 

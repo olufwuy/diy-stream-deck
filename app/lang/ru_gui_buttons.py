@@ -175,6 +175,10 @@ RU = {
     "Switch scene": "Переключить сцену",
     "Pick from the OBS scenes": "Выбор из сцен OBS",
     "Mute source": "Мьют источника",
+    "Show/hide source": "Показать/скрыть источник",
+    "Camera, window capture, game capture...": "Камера, захват окна, захват игры...",
+    "The source name exactly as in OBS, from the current scene - easier to pick from the list.":
+        "Имя источника точно как в OBS, из текущей сцены - проще выбрать из списка.",
     "Microphone, desktop audio...": "Микрофон, звук рабочего стола…",
     "Hotkey from the Discord settings": "Горячая клавиша из настроек Discord",
     "Deafen": "Отключить звук",

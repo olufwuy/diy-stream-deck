@@ -1,12 +1,12 @@
-"""OBS через obs-websocket v5 (встроен в OBS 28+): стрим, запись, сцены, мьют источников.
+"""OBS через obs-websocket v5 (встроен в OBS 28+): стрим, запись, сцены, мьют источников, видимость источника в сцене.
 
 На каждую команду — новое соединение: OBS на этом же компьютере отвечает сразу, а переподключения
 и состояние не нужны, пока нет подсветки по статусам.
 shortcut: клиент WebSocket свой и минимальный; понадобятся события OBS (подсветка) — взять постоянное соединение.
 
 Проверка без платы (адрес и пароль — из «Интеграций», app/settings.json):
-  py app/obs.py                      — связь, сцены и источники звука
-  py app/obs.py scene "Игра"         — выполнить команду (stream, record, scene, source_mute)
+  py app/obs.py                      — связь, сцены, источники звука и источники текущей сцены
+  py app/obs.py scene "Игра"         — выполнить команду (stream, record, scene, source_mute, source_visible)
 """
 
 import base64
@@ -23,8 +23,8 @@ from i18n import tr
 
 log = logging.getLogger("obs")
 
-COMMANDS = ("stream", "record", "scene", "source_mute")
-TARGET_COMMANDS = ("scene", "source_mute")    # им нужно имя сцены / источника
+COMMANDS = ("stream", "record", "scene", "source_mute", "source_visible")
+TARGET_COMMANDS = ("scene", "source_mute", "source_visible")    # им нужно имя сцены / источника
 TIMEOUT = 3.0
 MAX_MESSAGE = 4 * 1024 * 1024
 
@@ -153,6 +153,12 @@ def scene_names(obs: Obs) -> list[str]:
     return [s["sceneName"] for s in reversed(obs.request("GetSceneList")["scenes"])]
 
 
+def scene_sources(obs: Obs) -> list[str]:
+    """Источники текущей программной сцены сверху вниз (OBS отдаёт снизу вверх)."""
+    scene = obs.request("GetCurrentProgramScene")["currentProgramSceneName"]
+    return [i["sourceName"] for i in reversed(obs.request("GetSceneItemList", sceneName=scene)["sceneItems"])]
+
+
 def audio_inputs(obs: Obs) -> list[str]:
     """Источники, у которых есть звук (у остальных OBS на вопрос о мьюте отвечает ошибкой)."""
     result = []
@@ -181,6 +187,16 @@ def run_command(obs: Obs, command: str, target: str = "") -> str:
     if command == "source_mute":
         muted = obs.request("ToggleInputMute", inputName=target)["inputMuted"]
         return tr("{target}: sound muted", target=target) if muted else tr("{target}: sound on", target=target)
+    if command == "source_visible":
+        # shortcut: источники внутри групп не ищем (GetSceneItemId смотрит только верхний уровень сцены)
+        scene = obs.request("GetCurrentProgramScene")["currentProgramSceneName"]
+        try:
+            item = obs.request("GetSceneItemId", sceneName=scene, sourceName=target)["sceneItemId"]
+        except ObsError:
+            raise ObsError(tr("\"{target}\" is not in the current scene \"{scene}\"", target=target, scene=scene)) from None
+        enabled = obs.request("GetSceneItemEnabled", sceneName=scene, sceneItemId=item)["sceneItemEnabled"]
+        obs.request("SetSceneItemEnabled", sceneName=scene, sceneItemId=item, sceneItemEnabled=not enabled)
+        return tr("{target}: hidden", target=target) if enabled else tr("{target}: shown", target=target)
     raise ValueError(tr("unknown command {command!r}", command=command))
 
 
@@ -223,11 +239,12 @@ class ObsController:
         self._pool.submit(job)
 
     def request_names(self, command: str, callback: Callable[[Optional[list[str]]], None]) -> None:
-        """Сцены (для "scene") или источники звука. callback — из потока OBS; None — не получилось."""
+        """Сцены ("scene"), источники текущей сцены ("source_visible") или источники звука. callback — из потока OBS; None — не получилось."""
         def job() -> None:
             try:
                 with self._open() as obs:
-                    result = scene_names(obs) if command == "scene" else audio_inputs(obs)
+                    result = (scene_names if command == "scene" else
+                              scene_sources if command == "source_visible" else audio_inputs)(obs)
             except Exception as exc:
                 log.warning("OBS: список не получен: %s", _problem(exc))
                 result = None
@@ -264,6 +281,7 @@ def _cli(args: list[str]) -> None:
         print("Связь есть: OBS", obs.request("GetVersion")["obsVersion"])
         print("Сцены:", ", ".join(scene_names(obs)) or "нет")
         print("Источники звука:", ", ".join(audio_inputs(obs)) or "нет")
+        print("Источники сцены:", ", ".join(scene_sources(obs)) or "нет")
 
 
 if __name__ == "__main__":

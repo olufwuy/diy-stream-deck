@@ -19,8 +19,8 @@
   {"type": "keys", "keys": "ctrl+c"} · {"type": "text", "text": "..."} · {"type": "delay", "ms": 200}
 {"action": "audio", "command": ...} — звук Windows: "mic_mute" (микрофон по умолчанию), а также "app_mute",
 "volume_up", "volume_down" для программы "app" (часть имени exe); "step" — шаг громкости в %, по умолчанию 5.
-{"action": "obs", "command": "stream" | "record" | "scene" | "source_mute", "target": "..."} — OBS;
-"target" — имя сцены (scene) или источника звука (source_mute). Адрес и пароль OBS — в settings.json.
+{"action": "obs", "command": "stream" | "record" | "scene" | "source_mute" | "source_visible", "target": "..."} — OBS;
+"target" — имя сцены (scene) или источника звука (source_mute), или источника в текущей сцене (source_visible). Адрес и пароль OBS — в settings.json.
 {"action": "launch", "path": "<exe/lnk/bat/любой файл>", "args": "<аргументы, необязательно>"} — запустить;
 {"action": "open", "target": "<URL с любой схемой, папка или файл>"} — открыть. В path / target раскрываются
 %ПЕРЕМЕННЫЕ%; пустое значение допустимо (кнопка просто не сработает); существование пути не проверяется (конфиг переносят между ПК).
