@@ -217,7 +217,7 @@ const PHASES = [
     { n: "10", title: ["Launch an app, open a link or folder", "Запуск программы, открытие ссылки или папки"], status: "done", commit: "06285f4", date: "04.12" },
     { n: "10b", title: ["HTTP request", "HTTP-запрос"], status: "done", commit: "49e9ae5", date: "08.12",
       text: ["Method, URL and body, no headers. No redirects; only scheme and host go to the log.", "Метод, URL и тело, без заголовков. Без редиректов; в лог — только схема и хост."] },
-    { n: "25", title: ["OBS: show/hide a source", "OBS: показать/скрыть источник"], status: "done", date: "14.12",
+    { n: "25", title: ["OBS: show/hide a source", "OBS: показать/скрыть источник"], status: "done", commit: "7bc55aa", date: "14.12",
       text: ["Turns a source on and off in the current scene, like the eye in OBS: camera, window or game capture. Mute source only works with sound.", "Включает и выключает источник в текущей сцене, как «глазик» в OBS: камера, захват окна или игры. «Мьют источника» работает только со звуком."] },
     { n: "—", title: ["DonationAlerts", "DonationAlerts"], status: "next" },
   ]},
@@ -249,6 +249,8 @@ const PHASES = [
       text: ["Cards keep the right height when the window is stretched across two monitors and back; card width is capped.", "Карточки держат правильную высоту, когда окно растянули на два монитора и обратно; ширина карточки ограничена."] },
     { n: "22a", title: ["Window no longer jumps when a scrollbar appears", "Окно не «прыгает», когда появляется полоса прокрутки"], status: "done", commit: "94a104d", date: "14.12",
       text: ["Space for the scrollbar is always reserved, so cards keep their width when a section grows or shrinks.", "Место под полосу прокрутки зарезервировано всегда: карточки не меняют ширину, когда раздел растёт или сжимается."] },
+    { n: "22c", title: ["Buttons preview no longer jumps when switching presets", "Превью «Кнопок» не прыгает при переключении пресетов"], status: "done", date: "14.12",
+      text: ["The caption above the tiles keeps its height; Enable this preset is a small button on the same line as the caption.", "Подпись над плитками держит высоту; «Включить этот пресет» — небольшая кнопка на одной линии с подписью."] },
   ]},
 ];
 
@@ -314,6 +316,8 @@ const HISTORY = [
   ["54f5f42", "14.12 00:26", "Release 0.1.1: button pins from the app, Flash on Device page, preset toggles, no layout jump", "Выпуск 0.1.1: пины кнопок из программы, «Прошить» в «Устройстве», тумблеры «Пресетов», окно не прыгает"],
   ["2a0a41c", "14.12 17:42", "3D, step 3: MX keycaps, low flat variant A chosen, stem fit 0.10", "3D, шаг 3: кейкапы под MX, выбран низкий плоский A, допуск крестика 0.10"],
   ["57eebc2", "14.12 20:28", "GUI, step 24: press indicator on/off — L1/L0 firmware command, switch on the Device page", "GUI, шаг 24: индикатор нажатия вкл/выкл — команда L1/L0 в прошивке, тумблер в «Устройстве»"],
+  ["3db9dc0", "14.12 20:33", "Release 0.1.2: press indicator on/off, firmware rebuilt", "Выпуск 0.1.2: индикатор нажатия вкл/выкл, прошивка пересобрана"],
+  ["7bc55aa", "14.12 22:21", "Integrations, step 25: OBS show/hide a source in the current scene", "Интеграции, шаг 25: OBS — показать/скрыть источник в текущей сцене"],
 ];
 
 const QUESTIONS = [

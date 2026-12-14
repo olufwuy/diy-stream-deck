@@ -17,7 +17,7 @@ import re
 from urllib.parse import urlsplit
 from typing import Callable, Optional
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QIcon, QMouseEvent, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMenu, QMessageBox,
                                QPlainTextEdit,
@@ -1039,12 +1039,31 @@ class ButtonsPage(QWidget):
         self._preset_caption = _label(name="SectionCaption", wrap=True)   # в узком окне — в две строки
         self._device_caption = _label(name="SectionCaption")
         self._activate_link = QPushButton(tr("Enable this preset"))
-        self._activate_link.setObjectName("LinkButton")
+        self._activate_link.setObjectName("SmallButton")
         self._activate_link.setCursor(Qt.PointingHandCursor)
         self._activate_link.setToolTip(tr("Make the preset active on the device"))
         self._activate_link.clicked.connect(self._activate_viewed)
         cap.addWidget(self._preset_caption, 1)
         cap.addWidget(self._device_caption, 0, Qt.AlignTop)
+        sp = self._activate_link.sizePolicy()   # место под ссылку держим и когда она скрыта: иначе превью прыгает
+        sp.setRetainSizeWhenHidden(True)
+        self._activate_link.setSizePolicy(sp)
+        self._caption_box = caption
+        self._preset_caption.setAlignment(Qt.AlignLeft | Qt.AlignTop)
+        self._device_caption.ensurePolished()
+        self._activate_link.ensurePolished()
+        # строка подписи = высота кнопки: правый текст центруется в ней, у левого сверху отступ до центра первой строки
+        row_h = self._activate_link.sizeHint().height()
+        self._device_caption.setMinimumHeight(row_h)
+        self._device_caption.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
+        self._caption_top = max(0, (row_h - self._preset_caption.fontMetrics().height()) // 2)
+        self._preset_caption.setContentsMargins(0, self._caption_top, 0, 0)
+        widest = 0
+        for text in (tr("Active on the device"), tr("Active · no connection to the device"), tr("Not active ·")):
+            self._device_caption.setText(text)
+            widest = max(widest, self._device_caption.sizeHint().width())
+        self._side_width = widest + self._activate_link.sizeHint().width() + 2 * cap.spacing()   # справа от подписи слева
+        caption.installEventFilter(self)   # резерв высоты подписи слева при смене размера
         cap.addWidget(self._activate_link, 0, Qt.AlignTop)
 
         self.grid = DeviceGrid()
@@ -1136,6 +1155,7 @@ class ButtonsPage(QWidget):
                 self._save_timer.stop()
         self._data = data
         self._error = error
+        self._reserve_caption_height()
         presets = data.get("presets") if isinstance(data.get("presets"), dict) else {}
         previous_device = self._device_active
         self._device_active = preset_logic.active(data)
@@ -1184,6 +1204,25 @@ class ButtonsPage(QWidget):
         self._refresh_views()
         self._rebuild_tabs(self._data.get("presets", {}))
         self._update_device_state()
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self._caption_box and event.type() == QEvent.Resize:
+            self._reserve_caption_height()
+        return super().eventFilter(obj, event)
+
+    def _reserve_caption_height(self) -> None:
+        """Подпись слева занимает высоту самого длинного названия при самой узкой ширине, чтобы превью не прыгало."""
+        lbl = self._preset_caption
+        template = tr("Preset \"{name}\" · {assigned} of {total} assigned",
+                      name="\0", assigned=BUTTON_COUNT, total=BUTTON_COUNT)
+        presets = self._data.get("presets") if isinstance(self._data.get("presets"), dict) else {}
+        width = max(1, self._caption_box.width() - self._side_width)
+        h = max([lbl.fontMetrics().boundingRect(0, 0, width, 10000, Qt.TextWordWrap,
+                                                template.replace("\0", preset_title(self._data, p))).height()
+                 for p in presets] or [0])
+        h += self._caption_top
+        if h != lbl.minimumHeight():
+            lbl.setMinimumHeight(h)
 
     def flush(self) -> None:
         """Сохранить отложенные изменения сейчас (уход из поля, выход из программы)."""
