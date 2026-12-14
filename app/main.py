@@ -230,7 +230,8 @@ def _run() -> int:
             device_commands[:] = hidmap.preset_commands(store.raw())
             pins = settings.get("pins")
             # битые pins в settings.json не шлём: иначе S затрёт пины в EEPROM платы умолчаниями
-            reader.set_commands(([hidmap.pins_command(pins)] if hidmap.valid_pins(pins) else []) + device_commands)
+            led = hidmap.led_command(settings.get("led_indicator") is not False)
+            reader.set_commands(([hidmap.pins_command(pins)] if hidmap.valid_pins(pins) else []) + [led] + device_commands)
 
     def on_config_change() -> None:
         sync_device()
@@ -316,7 +317,7 @@ def _run() -> int:
     window.set_page("integrations", IntegrationsPage(settings, obs.check))
 
     device_page = DevicePage(get_busy_port=lambda: reader.busy_port, chosen_port=settings.get("port"),
-                            pins=settings.get("pins"),
+                            pins=settings.get("pins"), led=settings.get("led_indicator") is not False,
                             flash=lambda progress, done: firmware.start(reader, progress, done))
     window.set_page("device", device_page)
     device_page.reconnect_requested.connect(reader.reconnect)
@@ -326,6 +327,12 @@ def _run() -> int:
         sync_device()
 
     device_page.pins_changed.connect(save_pins)
+
+    def save_led(on: bool) -> None:
+        settings.set("led_indicator", on)
+        sync_device()
+
+    device_page.led_changed.connect(save_led)
     device_page.suppress_changed.connect(lambda on: suppress_actions.set() if on else suppress_actions.clear())
     bridge.device_status.connect(device_page.set_port)
 

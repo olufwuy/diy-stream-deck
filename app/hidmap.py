@@ -94,6 +94,11 @@ def valid_pins(pins) -> bool:
             and all(type(p) is int and p in ALLOWED_PINS for p in pins) and len(set(pins)) == BUTTON_COUNT)
 
 
+def led_command(on) -> str:
+    """"L1"/"L0" — индикатор нажатия (светодиод на плате) вкл/выкл."""
+    return "L1" if on else "L0"
+
+
 def pins_command(pins) -> str:
     """`G <8 пинов>`; при невалидных pins — команда для пинов по умолчанию."""
     return "G " + " ".join(map(str, pins if valid_pins(pins) else DEFAULT_PINS))

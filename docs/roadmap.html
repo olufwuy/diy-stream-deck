@@ -167,7 +167,7 @@ const PHASES = [
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
       text: ["Modelled in sculta (models/). Fits found by test prints: 14.2 mm switch cutouts in a 1.5 mm plate, 0.4 mm around the Pico, M4 countersunk screws. Three case variants are ready to print.",
              "Модели в sculta (models/). Посадки подобраны пробной печатью: вырез 14.2 мм в пластине 1.5 мм, зазор 0.4 мм вокруг Pico, винты M4 потай. Готовы три варианта корпуса."],
-      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted (cdf347e)", "6b три варианта корпуса: плоский, компактный, с наклоном (cdf347e)"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0], [["6d keycaps: low flat variant A, stem fit 0.10 per side", "6d кейкапы: низкий плоский вариант A, допуск крестика 0.10 на сторону"], 1]] },
+      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted (cdf347e)", "6b три варианта корпуса: плоский, компактный, с наклоном (cdf347e)"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0], [["6d keycaps: low flat variant A, stem fit 0.10 per side (2a0a41c)", "6d кейкапы: низкий плоский вариант A, допуск крестика 0.10 на сторону (2a0a41c)"], 1]] },
     { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
     { n: "8", title: ["Support for a simpler board", "Поддержка платы попроще"], status: "todo",
       text: ["The Pico is more than eight buttons need. Candidates: RP2040-Zero (same chip, smaller) and Pro Micro with ATmega32U4 (simpler chip, needs its own firmware build and flashing). Native USB is required.",
@@ -206,6 +206,8 @@ const PHASES = [
       text: ["Firmware command G stores the GP pin of each button in EEPROM; a collapsible Button pins card on the Device page. Flash moved from Settings to the Device page.", "Команда G в прошивке хранит GP-пин каждой кнопки в EEPROM; сворачиваемая карточка «Пины кнопок» в «Устройстве». «Прошить» перенесена из «Настроек» в «Устройство»."] },
     { n: "22b", title: ["Preset switching toggles work", "Рабочие тумблеры способов переключения пресетов"], status: "done", commit: "a679bc8", date: "14.12",
       text: ["The hotkey toggle is shared with Settings; the device-button toggle can turn off preset switching from the board; the app/tray one is always on.", "Тумблер горячих клавиш общий с «Настройками»; «Кнопкой на устройстве» отключает переключение пресетов с платы; «Из программы и трея» всегда включён."] },
+    { n: "24", title: ["Press indicator on/off", "Индикатор нажатия вкл/выкл"], status: "done", date: "14.12",
+      text: ["Firmware command L1/L0 turns the board LED that lights up on a button press on or off, stored in EEPROM; a switch in the Backlight card on the Device page.", "Команда L1/L0 в прошивке включает и выключает светодиод платы, загорающийся при нажатии, хранится в EEPROM; тумблер в карточке «Подсветка» в «Устройстве»."] },
   ]},
   { id: "int", title: ["Integrations and actions", "Интеграции и действия"], icon: "plug", stages: [
     { n: "8a", title: ["Audio: mic mute, per-app volume", "Звук: мьют микрофона, громкость приложений"], status: "done", commit: "a7c9e73", date: "01.12" },
@@ -308,6 +310,7 @@ const HISTORY = [
   ["94a104d", "14.12 00:04", "GUI, step 22a: window no longer jumps when a scrollbar appears", "GUI, шаг 22a: окно не «прыгает» при появлении полосы прокрутки"],
   ["a679bc8", "14.12 00:22", "GUI, step 22b: preset switching toggles work", "GUI, шаг 22b: тумблеры способов переключения на «Пресетах» работают"],
   ["54f5f42", "14.12 00:26", "Release 0.1.1: button pins from the app, Flash on Device page, preset toggles, no layout jump", "Выпуск 0.1.1: пины кнопок из программы, «Прошить» в «Устройстве», тумблеры «Пресетов», окно не прыгает"],
+  ["2a0a41c", "14.12 17:42", "3D, step 3: MX keycaps, low flat variant A chosen, stem fit 0.10", "3D, шаг 3: кейкапы под MX, выбран низкий плоский A, допуск крестика 0.10"],
 ];
 
 const QUESTIONS = [

@@ -13,15 +13,16 @@
 //     "C<n> <usage hex>"          — кнопка n = медиа (Consumer Control), напр. "C1 00E9"
 //     "E<n>"                      — кнопка n только шлёт D/U (по умолчанию)
 //     "G <p1> .. <p8>"            — GP кнопок 1..8 (десятичные, GP0–22 и 26–28, все разные), напр. "G 5 4 3 2 8 7 6 9"
-//     "S"                         — записать раскладку и пины в EEPROM (если изменились)
+//     "L1" / "L0"                — индикатор нажатия (светодиод на плате) вкл / выкл; по умолчанию вкл
+//     "S"                         — записать раскладку, пины и индикатор в EEPROM (если изменились)
 //     "P1"                        — пауза HID на 5 с (аренда, повторный P1 продлевает); D/U шлются как обычно
 //     "P0"                        — снять паузу сразу (пауза только в RAM; снимается и при закрытии порта)
 //     "?"                         — вывести "V1", по строке на слот ("K1 03 10", "E2", ...),
-//                                   "G 2 3 4 5 6 7 8 9" (пины), "P0"/"P1" (пауза), "OK"
-//   На K/C/E/G/S ответ "OK", на ошибку "ERR". Изменение K/C/E действует сразу (в RAM).
+//                                   "G 2 3 4 5 6 7 8 9" (пины), "L1"/"L0" (индикатор), "P0"/"P1" (пауза), "OK"
+//   На K/C/E/G/L/S ответ "OK", на ошибку "ERR". Изменение K/C/E действует сразу (в RAM).
 //   Модификаторы: 01 Ctrl, 02 Shift, 04 Alt, 08 Win (левые).
 //
-// Встроенный светодиод (GP25) горит, пока зажата хотя бы одна кнопка —
+// Встроенный светодиод (GP25) горит, пока зажата хотя бы одна кнопка (если индикатор включён командой L1) —
 // удобно проверять проводку без монитора порта.
 
 #include <Adafruit_TinyUSB.h>
@@ -49,6 +50,7 @@ struct Button {
 };
 
 Button buttons[BUTTON_COUNT];
+bool ledIndicator = true;  // светодиод горит при нажатии; команда L1/L0
 
 // Режимы слотов.
 enum : uint8_t { M_EVENT = 0, M_KEY = 1, M_CONSUMER = 2 };
@@ -59,8 +61,9 @@ struct Slot {
 };
 Slot slots[BUTTON_COUNT];
 
-// EEPROM: [0]=магия, [1]=версия, затем 8 слотов по 4 байта (тип, mods, code lo, code hi) = байты 2..33, затем 8 пинов = байты 34..41.
+// EEPROM: [0]=магия, [1]=версия, затем 8 слотов по 4 байта (тип, mods, code lo, code hi) = байты 2..33, затем 8 пинов = байты 34..41, затем байт индикатора (0 = выкл, иначе вкл) = 42.
 const uint8_t EE_PINS = 2 + BUTTON_COUNT * 4;
+const uint8_t EE_LED = EE_PINS + BUTTON_COUNT;
 const uint8_t EE_MAGIC = 0xD5;
 const uint8_t EE_VERSION = 1;
 const size_t EE_SIZE = 256;
@@ -103,10 +106,12 @@ bool pinsValid(const uint8_t *p) {
 void loadSlots() {
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) slots[i] = {M_EVENT, 0, 0};
   memcpy(buttonPins, DEFAULT_PINS, BUTTON_COUNT);
+  ledIndicator = true;
   if (EEPROM.read(0) != EE_MAGIC || EEPROM.read(1) != EE_VERSION) return;
   uint8_t pins[BUTTON_COUNT];
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) pins[i] = EEPROM.read(EE_PINS + i);
   if (pinsValid(pins)) memcpy(buttonPins, pins, BUTTON_COUNT);
+  ledIndicator = EEPROM.read(EE_LED) != 0;  // 0xFF у старых плат = вкл
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
     uint8_t a = 2 + i * 4;
     uint8_t mode = EEPROM.read(a);
@@ -117,7 +122,7 @@ void loadSlots() {
 
 // Пишем в буфер только отличающиеся байты; commit() (стирание flash) — только если что-то изменилось.
 void saveSlots() {
-  uint8_t data[EE_PINS + BUTTON_COUNT] = {EE_MAGIC, EE_VERSION};
+  uint8_t data[EE_LED + 1] = {EE_MAGIC, EE_VERSION};
   for (uint8_t i = 0; i < BUTTON_COUNT; i++) {
     uint8_t *d = data + 2 + i * 4;
     d[0] = slots[i].mode;
@@ -126,6 +131,7 @@ void saveSlots() {
     d[3] = slots[i].code >> 8;
   }
   memcpy(data + EE_PINS, buttonPins, BUTTON_COUNT);
+  data[EE_LED] = ledIndicator ? 1 : 0;
   bool dirty = false;
   for (size_t a = 0; a < sizeof(data); a++) {
     if (EEPROM.read(a) != data[a]) {
@@ -232,12 +238,16 @@ void handleLine(const char *line) {
       for (uint8_t i = 0; i < BUTTON_COUNT; i++) n += snprintf(buf + n, sizeof buf - n, " %u", buttonPins[i]);
       Serial.println(buf);
     }
+    reply(ledIndicator ? "L1" : "L0");
     reply(hidPaused ? "P1" : "P0");
     reply("OK");
   } else if (c == 'P' && (line[1] == '0' || line[1] == '1') && line[2] == 0) {
     setPause(line[1] == '1');
     reply("OK");
   } else if (c == 'G' && handlePins(line)) {
+    reply("OK");
+  } else if (c == 'L' && (line[1] == '0' || line[1] == '1') && line[2] == 0) {
+    ledIndicator = line[1] == '1';
     reply("OK");
   } else if (c == 'S' && line[1] == 0) {
     saveSlots();
@@ -358,5 +368,5 @@ void loop() {
   updateHid();
   pollSerial();
 
-  digitalWrite(LED_BUILTIN, anyPressed ? HIGH : LOW);
+  digitalWrite(LED_BUILTIN, ledIndicator && anyPressed ? HIGH : LOW);
 }

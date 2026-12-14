@@ -22,7 +22,7 @@ import presets as preset_logic
 from config import BUTTON_COUNT
 from gui import theme
 from gui.settings_page import SettingRow
-from gui.widgets import ComboBox, keep_width
+from gui.widgets import ComboBox, Switch, keep_width
 from i18n import tr
 
 LOG_LINES = 300
@@ -241,11 +241,12 @@ class DevicePage(QWidget):
 
     port_chosen = Signal(str)          # "" — авто, иначе COM-порт
     pins_changed = Signal(list)        # сохранены новые пины кнопок 1–8
+    led_changed = Signal(bool)         # индикатор нажатия (светодиод платы) вкл/выкл
     flash_progress = Signal(str)       # приходят из потока прошивки
     flash_finished = Signal(bool, str)
 
     def __init__(self, get_busy_port: Callable[[], Optional[str]] = lambda: None, chosen_port: str = "",
-                 pins: Optional[list] = None, flash: Optional[Callable[[Callable, Callable], None]] = None):
+                 pins: Optional[list] = None, flash: Optional[Callable[[Callable, Callable], None]] = None, led: bool = True):
         """flash(progress, done) — собрать и загрузить прошивку в фоне (firmware.start)."""
         super().__init__()
         self._flash = flash
@@ -329,10 +330,14 @@ class DevicePage(QWidget):
         test.body.addLayout(bottom)
 
         # --- подсветка / память / прошивка: пока сведения ---
-        light = Card(tr("Backlight"), _label(tr("later"), "PickerSoon"))
-        light.body.addWidget(_label(tr("The v0 prototype has no LEDs. The final version will have addressable WS2812B "
-                                       "LEDs under the buttons: brightness, off when asleep, blink on preset change."),
-                                    "Note", wrap=True))
+        light = Card(tr("Backlight"))
+        led_switch = Switch(led)
+        led_switch.toggled.connect(self.led_changed)
+        light.body.addWidget(SettingRow(
+            tr("Press indicator"),
+            tr("The LED on the board lights up while a button is held. Saved in the device memory."), led_switch))
+        light.body.addWidget(_label(tr("Addressable WS2812B LEDs under the buttons will come in the final version: "
+                                       "brightness, off when asleep, blink on preset change."), "Note", wrap=True))
 
         memory = Card(tr("Device memory"))
         mem_info = InfoRows()
@@ -408,8 +413,8 @@ class DevicePage(QWidget):
         right.setSpacing(16)
         right.addWidget(memory)
         right.addWidget(pins_card)
-        right.addWidget(firmware)
         right.addWidget(light)
+        right.addWidget(firmware)
         right.addStretch()
         columns = QHBoxLayout()
         columns.setSpacing(16)

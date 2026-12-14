@@ -90,6 +90,7 @@ for bad in ([2, 3, 4, 5, 6, 7, 8, 8], [23, 3, 4, 5, 6, 7, 8, 9], [24, 3, 4, 5, 6
     assert not hidmap.valid_pins(bad), bad
 assert hidmap.pins_command(ok) == "G 5 4 3 2 8 7 6 9"
 assert hidmap.pins_command([2, 2, 4, 5, 6, 7, 8, 9]) == "G 2 3 4 5 6 7 8 9"
+assert hidmap.led_command(True) == "L1" and hidmap.led_command(False) == "L0"
 
 try:
     wait(lambda: FakeSerial.writes == ["E1\nS\n"], "первая отправка")

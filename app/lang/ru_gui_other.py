@@ -83,10 +83,12 @@ RU = {
     "Clear log": "Очистить журнал",
     "Backlight": "Подсветка",
     "later": "позже",
-    "The v0 prototype has no LEDs. The final version will have addressable WS2812B "
-    "LEDs under the buttons: brightness, off when asleep, blink on preset change.":
-        "На макете v0 светодиодов нет. В финальной версии — адресные WS2812B под кнопками: "
-        "яркость, гасить во сне, мигать при смене пресета.",
+    "Press indicator": "Индикатор нажатия",
+    "The LED on the board lights up while a button is held. Saved in the device memory.":
+        "Светодиод на плате горит, пока зажата кнопка. Хранится в памяти устройства.",
+    "Addressable WS2812B LEDs under the buttons will come in the final version: "
+    "brightness, off when asleep, blink on preset change.":
+        "В финальной версии — адресные WS2812B под кнопками: яркость, гасить во сне, мигать при смене пресета.",
     "Device memory": "Память устройства",
     "Work without the app": "Работают без программы",
     "{n} button(s) in KEY mode": "кнопок в режиме KEY: {n}",
