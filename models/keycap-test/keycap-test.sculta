@@ -1,0 +1,75 @@
+units("mm")
+
+# ---- размеры (мм); источник: models/keycap-test/spec.md и models/parts.md ----
+cross_l = 4.0          # parts.md: стебель MX, длина перекладин (проверить)
+cross_w = 1.17         # parts.md: стебель MX, толщина перекладин (проверить)
+sock_d = 5.5           # parts.md: цилиндр гнезда кейкапа
+sock_h = 4.0           # parts.md: глубина гнезда (проверить)
+stem_g = 0.10          # spec.md: допуск крестика на сторону, подошёл на свитчах владельца (14.12.2026)
+mouth_g = 0.1          # spec.md: расширение устья крестика на сторону (против «слоновьей ноги»)
+mouth_h = 0.3          # spec.md: высота расширенного устья
+cap_base = 18.0        # spec.md: низ кейкапа (шаг 19.05, зазор до соседа 1.05)
+cap_r0 = 1.5           # spec.md: радиус углов внизу
+cap_r1 = 1.0           # spec.md: радиус углов вверху
+cap_wall = 1.5         # spec.md: стенка юбки по горизонтали (по нормали >= 1.2)
+a_top = 12.7           # spec.md: A flat — верх
+a_h = 7.6              # spec.md: A flat — высота
+b_top = 12.7           # spec.md: B cyl — верх
+b_h = 9.4              # spec.md: B cyl — высота по краю
+b_dish = 1.0           # spec.md: B cyl — глубина цилиндрической выемки
+c_top = 14.0           # spec.md: C label — верх
+c_h = 7.6              # spec.md: C label — высота
+c_rec = 12.0           # spec.md: C label — выемка под наклейку / вставку 11.6
+c_rec_d = 0.6          # spec.md: глубина выемки (3 слоя 0.2)
+sw_stem_top = 11.6     # parts.md: верх стебля над верхом пластины (проверить)
+sw_cross_len = 3.6     # parts.md: длина крестика над плечом слайдера (проверить)
+sw_house_top = 6.6     # parts.md: верх корпуса свитча над пластиной (проверить)
+sw_house_w0 = 15.6     # parts.md: корпус свитча у пластины (проверить)
+sw_house_w1 = 11.4     # parts.md: корпус свитча вверху (проверить)
+sw_travel = 4.0        # parts.md: полный ход (проверить)
+ov = 0.02              # перекрытие соединяемых тел
+SEG = 64               # сегменты цилиндров под печать
+N = 8                  # точек на угол скругления
+
+# скруглённый прямоугольник w x d, радиус r (точки по углу, знак — по квадранту)
+def rr(w, d, r) = [((w / 2 - r) * cos((2 * pi * (i + 0.5) / (4 * N))) / abs(cos((2 * pi * (i + 0.5) / (4 * N)))) + r * cos((2 * pi * (i + 0.5) / (4 * N))), (d / 2 - r) * sin((2 * pi * (i + 0.5) / (4 * N))) / abs(sin((2 * pi * (i + 0.5) / (4 * N)))) + r * sin((2 * pi * (i + 0.5) / (4 * N)))) for i in range(4 * N)]
+# ширина усечённой пирамиды на высоте z
+def wz(top, h, z) = cap_base - (cap_base - top) * z / h
+# гнездо-крестик с допуском g на сторону, устье шире на mouth_g; z от -1 до sock_h
+def cross(g) = box(cross_l + 2 * g, cross_w + 2 * g, sock_h + 1, z0=-1)
+  | add(box(cross_w + 2 * g, cross_l + 2 * g, sock_h + 1, z0=-1))
+  | add(box(cross_l + 2 * (g + mouth_g), cross_w + 2 * (g + mouth_g), mouth_h + 1.1, z0=-1.1))
+  | add(box(cross_w + 2 * (g + mouth_g), cross_l + 2 * (g + mouth_g), mouth_h + 1.1, z0=-1.1))
+
+# ---------- 2. кейкапы ----------
+# юбка-оболочка без гнезда (для проверки зазора до корпуса свитча)
+def shell_cap(top, h) = loft([(0, rr(cap_base, cap_base, cap_r0)), (h, rr(top, top, cap_r1))], segs=48)
+  | cut(loft([(-1, rr(wz(top, h, -1) - 2 * cap_wall, wz(top, h, -1) - 2 * cap_wall, cap_r0)), (sock_h, rr(wz(top, h, sock_h) - 2 * cap_wall, wz(top, h, sock_h) - 2 * cap_wall, cap_r1))], segs=48))
+def socket(g) = cyl(sock_d / 2, sock_h + ov, segs=SEG, z0=0)
+def build_cap(top, h, g) = shell_cap(top, h) | add(socket(g)) | cut(cross(g))
+
+cap_flat = build_cap(a_top, a_h, stem_g) | move(0, 30, 0)
+cap_cyl = build_cap(b_top, b_h, stem_g)
+  | cut(cyl((b_top * b_top / 4 + b_dish * b_dish) / (2 * b_dish), 30, segs=128, axis=y, at=(0, 0, b_h - b_dish + (b_top * b_top / 4 + b_dish * b_dish) / (2 * b_dish))))
+  | move(25, 30, 0)
+cap_label = build_cap(c_top, c_h, stem_g)
+  | cut(extrude2d(rr(c_rec, c_rec, 0.5), c_h - c_rec_d, c_h + 1))
+  | move(50, 30, 0)
+
+# ---------- проверки из spec.md (тела с _ не выгружаются) ----------
+section(cap_flat, 0.15)
+section(cap_flat, 2.0)
+section(cap_flat, 6.0)
+section(cap_label, 7.3)
+# корпус свитча (упрощённо: усечённая пирамида) и кейкап в нажатом положении
+_sw = loft([(0, rr(sw_house_w0, sw_house_w0, 0.5)), (sw_house_top, rr(sw_house_w1, sw_house_w1, 0.5))], segs=48)
+_down = sw_stem_top - sw_cross_len - sw_travel
+_flat_dn = shell_cap(a_top, a_h) | move(0, 0, _down)
+_cyl_dn = shell_cap(b_top, b_h) | move(0, 0, _down)
+_lab_dn = shell_cap(c_top, c_h) | move(0, 0, _down)
+clearance(_flat_dn, _sw)
+clearance(_cyl_dn, _sw)
+clearance(_lab_dn, _sw)
+# соседний кейкап на шаге 19.05
+_nb = cap_flat | move(19.05, 0, 0)
+clearance(cap_flat, _nb)

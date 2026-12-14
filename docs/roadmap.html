@@ -167,7 +167,7 @@ const PHASES = [
     { n: "6", title: ["Case (3D printed)", "Корпус (3D-печать)"], status: "todo",
       text: ["Modelled in sculta (models/). Fits found by test prints: 14.2 mm switch cutouts in a 1.5 mm plate, 0.4 mm around the Pico, M4 countersunk screws. Three case variants are ready to print.",
              "Модели в sculta (models/). Посадки подобраны пробной печатью: вырез 14.2 мм в пластине 1.5 мм, зазор 0.4 мм вокруг Pico, винты M4 потай. Готовы три варианта корпуса."],
-      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted (cdf347e)", "6b три варианта корпуса: плоский, компактный, с наклоном (cdf347e)"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0]] },
+      steps: [[["6a fit test coupons (522db9d)", "6a тестовые образцы посадок (522db9d)"], 1], [["6b three case variants: flat, compact, tilted (cdf347e)", "6b три варианта корпуса: плоский, компактный, с наклоном (cdf347e)"], 1], [["6c print and pick a variant", "6c напечатать и выбрать вариант"], 0], [["6d keycaps: low flat variant A, stem fit 0.10 per side", "6d кейкапы: низкий плоский вариант A, допуск крестика 0.10 на сторону"], 1]] },
     { n: "7", title: ["Final parts, soldering and assembly", "Финальные детали, пайка и сборка"], status: "todo" },
     { n: "8", title: ["Support for a simpler board", "Поддержка платы попроще"], status: "todo",
       text: ["The Pico is more than eight buttons need. Candidates: RP2040-Zero (same chip, smaller) and Pro Micro with ATmega32U4 (simpler chip, needs its own firmware build and flashing). Native USB is required.",
@@ -307,6 +307,7 @@ const HISTORY = [
   ["d36c9c2", "13.12 23:58", "GUI, step 22: button pins from the app, Flash moved to Device", "GUI, шаг 22: пины кнопок из программы, «Прошить» перенесена в «Устройство»"],
   ["94a104d", "14.12 00:04", "GUI, step 22a: window no longer jumps when a scrollbar appears", "GUI, шаг 22a: окно не «прыгает» при появлении полосы прокрутки"],
   ["a679bc8", "14.12 00:22", "GUI, step 22b: preset switching toggles work", "GUI, шаг 22b: тумблеры способов переключения на «Пресетах» работают"],
+  ["54f5f42", "14.12 00:26", "Release 0.1.1: button pins from the app, Flash on Device page, preset toggles, no layout jump", "Выпуск 0.1.1: пины кнопок из программы, «Прошить» в «Устройстве», тумблеры «Пресетов», окно не прыгает"],
 ];
 
 const QUESTIONS = [
